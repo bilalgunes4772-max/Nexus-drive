@@ -1,0 +1,3 @@
+package com.nexusdrive.cockpit;
+import java.io.*;
+public class WireTest {public static void main(String[] args)throws Exception{byte[] k=Wire.key(Wire.random(32));ByteArrayOutputStream b=new ByteArrayOutputStream();Wire.send(new DataOutputStream(b),k,"Nexus Türkçe test");byte[] packet=b.toByteArray();if(!Wire.read(new DataInputStream(new ByteArrayInputStream(packet)),k).equals("Nexus Türkçe test"))throw new AssertionError();packet[packet.length-1]^=1;try{Wire.read(new DataInputStream(new ByteArrayInputStream(packet)),k);throw new AssertionError();}catch(javax.crypto.AEADBadTagException expected){}System.out.println("PASS: round-trip and tamper rejection");}}

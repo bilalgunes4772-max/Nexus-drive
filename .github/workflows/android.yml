@@ -1,0 +1,31 @@
+name: Nexus Drive Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test encrypted transport
+        run: |
+          javac -d /tmp/nexus-test app/src/main/java/com/nexusdrive/cockpit/Wire.java tests/WireTest.java
+          java -cp /tmp/nexus-test com.nexusdrive.cockpit.WireTest
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-Drive-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
