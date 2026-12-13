@@ -1,22 +1,19 @@
-# Nexus Drive 0.1.0 — kaynak ön sürüm
+# Nexus Drive 0.2 — Android test sürümü
 
-Native Android (Java), Android 8.0+ (API 26), araç ve telefon için aynı APK içinde iki rol. Türkçe yatay kokpit. Android SDK ortamında henüz derlenmedi veya gerçek cihazlarda çalıştırılmadı. Java şifreli çerçeve testi ve XML ayrıştırma başarılı.
+Android 8.0+; aynı APK araç kokpiti veya telefon köprüsü olarak çalışır. 0.1 GitHub Actions derlemesi başarılı. 0.2 için Actions sonuçlarına bakın. Fiziksel araç ve telefon üzerinde henüz doğrulanmadı.
+
+## Google Haritalar ve Android Auto
+Ana ekran Google Haritalar uygulamasını doğrudan açar. Rota düğmesi Google Maps navigasyon intent'i kullanır; uygulama kurulu değilse web bağlantısı denenir. Android Auto düğmesi araçta zaten bulunan ZLink/TLink/uyumlu alıcıyı başlatır; ayarlardan başka bir alıcı seçilebilir. Bu, Android Auto alıcısı geliştirdiğimiz veya Google Maps görüntüsünü Nexus içinde gömdüğümüz anlamına gelmez. Mevcut Android Auto oturumu alıcı uygulamasında çalışır. Nexus bağımsız Wi-Fi medya/GPS köprüsü kullanır. OSM yalnızca isteğe bağlı GPS önizlemesidir; tam rota motoru değildir.
+
+## İlk eşleşme (park halinde)
+1. APK'yı her iki cihaza kurun. Telefon ve araç rollerini seçin; aynı Wi-Fi ağına bağlanın.
+2. Telefonda konum, bildirim ve medya erişimi verin; Paylaşımı başlatın.
+3. Araç ayarlarına 256 bit eşleşme anahtarını girin. mDNS otomatik keşfi başarısızsa telefonun yerel IP adresini girin.
+4. Telefonun müzik uygulamasında parça değiştirin; Nexus başlık, sanatçı ve kapak (varsa) gösterebilir. GPS ve medya paketleri yaklaşık 250 ms aralıklarla gönderilir. Gerçek gecikme ölçülmedi.
+5. Google Haritalar veya mevcut Android Auto alıcısını açın. Araç donanımı, izinler ve ağ şartları sonucu etkiler.
+
+## Sınırlamalar
+Gömülü Google navigasyon, Android Auto projeksiyon protokolü, uzaktan çağrı/HFP, CANBUS, ses aktarımı ve kontakla otomatik açılış henüz yok. Mevcut Bluetooth ses bağlantısını ve ZLink'i koruyun. AES-GCM taşıma testi CI'da çalışır; güvenlik denetimi değildir. GPS/medya izinleri açık olmalıdır. Debug APK farklı CI imzasıyla üretilebilir; eski test APK'sını kaldırmak gerekebilir. Google Maps SDK anahtarı ya da ücretli harita hesabı kullanılmaz.
 
 ## Derleme
-Android Studio'da kök dizini açın (JDK 17, Android SDK 35, Gradle 8.9) veya Actions > Nexus Drive Android > Run workflow. Başarılı olursa Nexus-Drive-debug artefaktında APK bulunur. Debug sürümü kişisel test içindir; dağıtım imzası değildir.
-
-## İlk test (araç park halindeyken)
-1. Aynı APK'yı telefona ve araca kurun. Telefonda Telefon bağlantısı, araçta Araç ekranı rolünü seçin.
-2. İki cihazı aynı yerel Wi-Fi ağına bağlayın. Telefonda konum ve medya erişimini verip Paylaşımı başlat'a dokunun. Bildirimden arka plan paylaşımını izleyin.
-3. Araç ekranındaki ayarlardan telefondaki eşleşme anahtarını girin. mDNS keşfi başarısız olursa telefonun yerel IP adresini de girin. Wi-Fi istemci izolasyonu varsa bağlantı kurulmayabilir.
-4. Telefonda bir müzik uygulaması açın ve parça değiştirin. Kokpit başlık, sanatçı, kapak (medya oturumu sağlıyorsa), ilerleme ve temel medya komutlarını aktarır. Konum izni ve gerçek GPS verisi varsa harita takip eder.
-5. Rota düğmesi cihazda bulunan uyumlu navigasyon uygulamasına yönlendirir. Telefon düğmesi cihazın sistem arama ekranını açmayı dener.
-6. Telefon tarafında Paylaşımı durdur ile oturumu kapatın. Anahtar yalnızca kendi cihazınıza verilmelidir.
-
-## Durum ve sınırlamalar
-- Yerel TCP, AES-256-GCM, rastgele eşleşme anahtarı, oturum doğrulaması ve komut sıra kontrolü. Üretim düzeyinde güvenlik denetimi yapılmadı.
-- Medya ve konum paketleri yaklaşık 350 ms aralıklarla gönderilir; gerçek uçtan uca gecikme ölçülmedi. Medya kaynağı Android MediaSession; uygulamanın sunduğu verilerle sınırlıdır. Ses aktarımı yok, mevcut Bluetooth/A2DP kullanılmalıdır.
-- 2D OpenStreetMap canlı konum haritası; internet gerektirir. Kişisel prototip için standart OSM harita katmanı; geniş dağıtımda uygun tile servisi ve kullanım şartları değerlendirilmelidir. Tam gömülü rota, trafik, 3D binalar, hız sınırı ve sesli yönlendirme henüz yok.
-- Rehber aktarımı, telefonun uzaktan aranması, HFP ses yönetimi, Android Auto/CarPlay protokolü, CANBUS ve otomatik kontak açılışı henüz yok. Mevcut ZLink'i kaldırmayın.
-- Cihaz rolü kaydedilir; uygulama açıldığında yeniden bağlanmayı dener. Telefon servisinin Android tarafından durdurulması, izinler veya farklı ağlar bağlantıyı etkileyebilir.
-- Araç üreticisinin Bluetooth uygulamasının sistem arama intent'ini desteklemesi gerekir; arama ekranı açılmıyorsa üreticinin uygulaması kullanılmalıdır.
+Actions > Nexus Drive Android. Başarılı çalıştırmada Nexus-Drive-debug artefaktından APK alın. JDK 17, Gradle 8.9, Android SDK 35.
