@@ -1,4 +1,4 @@
-name: Nexus Drive Native Receiver (experimental)
+name: Nexus Drive — Android Auto
 on:
   workflow_dispatch:
   push:
@@ -37,18 +37,23 @@ jobs:
           if [ ! -x "$MANAGER" ]; then MANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1); fi
           test -x "$MANAGER"
           "$MANAGER" --sdk_root="$SDK" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865' 'cmake;3.22.1'
-      - name: Assemble receiver
+      - name: Assemble Nexus Drive
         working-directory: engine
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace
+          mkdir -p "$RUNNER_TEMP/nexus-apk"
+          APK=$(find app/build/outputs/apk/github/debug -name '*.apk' -type f | head -1)
+          test -n "$APK"
+          cp "$APK" "$RUNNER_TEMP/nexus-apk/Nexus-Drive.apk"
+          sha256sum "$RUNNER_TEMP/nexus-apk/Nexus-Drive.apk" > "$RUNNER_TEMP/nexus-apk/SHA256.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: Nexus-Drive-receiver-experimental
-          path: engine/app/build/outputs/apk/github/debug/*.apk
+          name: Nexus-Drive-Android-Auto
+          path: ${{ runner.temp }}/nexus-apk/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Nexus-Drive-receiver-corresponding-source
+          name: Nexus-Drive-corresponding-source
           path: ${{ runner.temp }}/nexus-receiver-source.tar.gz
           if-no-files-found: error

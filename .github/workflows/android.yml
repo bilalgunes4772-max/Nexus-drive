@@ -1,7 +1,5 @@
-name: Nexus Drive Android
+name: Nexus Drive Legacy Cockpit
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
