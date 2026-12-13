@@ -1,0 +1,54 @@
+name: Nexus Drive Native Receiver (experimental)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'receiver/**'
+      - '.github/workflows/receiver.yml'
+permissions:
+  contents: read
+jobs:
+  receiver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: andreknieriem/open-headunit
+          ref: cc94fb39645516118ef29603c63e5a9b4a6f4fd4
+          path: engine
+          persist-credentials: false
+      - name: Prepare attributed receiver source
+        run: |
+          python3 receiver/prepare.py engine
+          tar --exclude=.git -czf "$RUNNER_TEMP/nexus-receiver-source.tar.gz" -C engine .
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$MANAGER" ]; then MANAGER=$(find "$SDK/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1); fi
+          test -x "$MANAGER"
+          "$MANAGER" --sdk_root="$SDK" 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.14206865' 'cmake;3.22.1'
+      - name: Assemble receiver
+        working-directory: engine
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-Drive-receiver-experimental
+          path: engine/app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-Drive-receiver-corresponding-source
+          path: ${{ runner.temp }}/nexus-receiver-source.tar.gz
+          if-no-files-found: error
