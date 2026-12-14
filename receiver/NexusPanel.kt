@@ -48,7 +48,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     private val textPrimary = 0xfff1f5fb.toInt()
     private val muted = 0xffaebcd0.toInt()
     private val accent = 0xff9bbdff.toInt()
-    private val source = label(12f, muted, true)
+    private val source = label(13f, accent, true)
     private val title = label(20f, textPrimary, true).apply { maxLines = 2 }
     private val artist = label(14f, muted)
     private val art = ImageView(context).apply {
@@ -59,13 +59,19 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
     private val elapsed = label(12f, muted)
     private val artFrame = android.widget.FrameLayout(context)
+    private val compactArt = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        background = shape(0xff253449.toInt(), 8)
+        contentDescription = context.getString(R.string.nexus_album_cover)
+        visibility = GONE
+    }
     private val quick = LinearLayout(context)
-    private val navButton = control(android.R.drawable.ic_menu_mapmode, R.string.nexus_map, 65538)
-    private val phoneButton = control(android.R.drawable.ic_menu_call, R.string.nexus_phone, 65540)
-    private val voiceButton = control(android.R.drawable.ic_btn_speak_now, R.string.nexus_voice, KeyEvent.KEYCODE_SEARCH)
-    private val previous = control(android.R.drawable.ic_media_previous, R.string.nexus_previous, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-    private val play = control(android.R.drawable.ic_media_play, R.string.nexus_play, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-    private val next = control(android.R.drawable.ic_media_next, R.string.nexus_next, KeyEvent.KEYCODE_MEDIA_NEXT)
+    private val navButton = control(R.drawable.nexus_ic_nav, R.string.nexus_map, 65538)
+    private val phoneButton = control(R.drawable.nexus_ic_phone, R.string.nexus_phone, 65540)
+    private val voiceButton = control(R.drawable.nexus_ic_voice, R.string.nexus_voice, KeyEvent.KEYCODE_SEARCH)
+    private val previous = control(R.drawable.nexus_ic_prev, R.string.nexus_previous, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+    private val play = control(R.drawable.nexus_ic_play, R.string.nexus_play, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    private val next = control(R.drawable.nexus_ic_next, R.string.nexus_next, KeyEvent.KEYCODE_MEDIA_NEXT)
     private val road = label(16f, textPrimary, true).apply { maxLines = 2 }
     private val maneuver = label(13f, muted).apply { maxLines = 2 }
     private val routeCard = column()
@@ -74,13 +80,12 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
 
     init {
         orientation = VERTICAL
-        setPadding(dp(8), dp(12), dp(12), dp(12))
+        setPadding(dp(8), dp(8), dp(8), dp(8))
         setBackgroundColor(0xff0b0f15.toInt())
         val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        val header = label(13f, accent, true).apply { setText(R.string.nexus_media) }
-        top.addView(header, LayoutParams(0, dp(44), 1f))
+        top.addView(source, LayoutParams(0, dp(48), 1f))
         val expand = ImageButton(context).apply {
-            setImageResource(android.R.drawable.ic_menu_crop)
+            setImageResource(R.drawable.nexus_ic_expand)
             setColorFilter(textPrimary)
             background = shape(0xff202a38.toInt(), 10)
             contentDescription = context.getString(R.string.nexus_full_map)
@@ -88,13 +93,17 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         }
         top.addView(expand, LayoutParams(dp(48), dp(48)))
         addView(top, LayoutParams(-1, -2))
-        mediaCard.background = shape(0xff151c27.toInt(), 16)
-        mediaCard.setPadding(dp(10), dp(10), dp(10), dp(10))
+        mediaCard.background = shape(0xff18212e.toInt(), 16)
+        mediaCard.setPadding(dp(10), dp(8), dp(10), dp(8))
         artFrame.addView(art, android.widget.FrameLayout.LayoutParams(-1,-1))
         mediaCard.addView(artFrame, LayoutParams(-1, 0, 1f))
-        mediaCard.addView(source, LayoutParams(-1, dp(20)).apply { topMargin = dp(4) })
-        mediaCard.addView(title, LayoutParams(-1, -2))
-        mediaCard.addView(artist, LayoutParams(-1, dp(24)))
+        val trackRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        trackRow.addView(compactArt, LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(8) })
+        val trackText = column()
+        trackText.addView(title, LayoutParams(-1, -2))
+        trackText.addView(artist, LayoutParams(-1, dp(22)))
+        trackRow.addView(trackText, LayoutParams(0, -2, 1f))
+        mediaCard.addView(trackRow, LayoutParams(-1, -2).apply { topMargin = dp(6) })
         mediaCard.addView(progress, LayoutParams(-1, dp(10)))
         mediaCard.addView(elapsed, LayoutParams(-1, dp(20)))
         val controls = LinearLayout(context)
@@ -121,6 +130,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         // Keep touch targets and song text visible before allocating any height to the cover.
         val compact = h < dp(440)
         artFrame.visibility = if (compact || latest.artwork.isEmpty) GONE else VISIBLE
+        compactArt.visibility = if(compact && !latest.artwork.isEmpty) VISIBLE else GONE
         title.textSize = if (compact) 17f else 20f
         title.maxLines = if (compact) 1 else 2
         routeHeading.visibility = if (compact) GONE else VISIBLE
@@ -153,7 +163,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
     }
     private fun control(icon: Int, description: Int, key: Int) = ImageButton(context).apply {
-        setImageResource(icon); setColorFilter(Color.WHITE)
+        setImageResource(icon); setColorFilter(Color.WHITE); scaleType = ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(11), dp(11), dp(11), dp(11))
         background = shape(if (key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) 0xff355685.toInt() else 0xff253449.toInt(), 10)
         contentDescription = context.getString(description)
         setOnClickListener { if (connected) sendKey(key) }
@@ -188,14 +198,16 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         }
         title.text = content.title.ifBlank { context.getString(R.string.nexus_no_track) }
         artist.text = content.artist
-        play.setImageResource(if(content.isPlaying == true) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+        play.setImageResource(if(content.isPlaying == true) R.drawable.nexus_ic_pause else R.drawable.nexus_ic_play)
         play.contentDescription = context.getString(if(content.isPlaying == true) R.string.nexus_pause else R.string.nexus_play)
         renderProgress()
         artFrame.visibility = if(height >= dp(440) && !content.artwork.isEmpty) VISIBLE else GONE
+        compactArt.visibility = if(height < dp(440) && !content.artwork.isEmpty) VISIBLE else GONE
         if(artKey != content.artwork) {
             artTask?.cancel(true)
             artKey = content.artwork; val generation = ++artGeneration
             art.setImageDrawable(null)
+            compactArt.setImageDrawable(null)
             if (!artKey.isEmpty && artKey.size() <= 1024 * 1024) {
                 val bytes = artKey.toByteArray()
                 artTask = artworkWorker.submit {
@@ -209,7 +221,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
                             BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply { inSampleSize = sample })
                         }
                     } catch(_: Exception) { null }
-                    main.post { if(!closed && generation == artGeneration) art.setImageBitmap(bitmap) else bitmap?.recycle() }
+                    main.post { if(!closed && generation == artGeneration) { art.setImageBitmap(bitmap); compactArt.setImageBitmap(bitmap) } else bitmap?.recycle() }
                 }
             }
         }
@@ -230,5 +242,5 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         elapsed.text = if(duration > 0) "${time(position.coerceIn(0,duration))}  /  ${time(duration)}" else ""
     }
     private fun time(s: Long) = String.format(Locale.ROOT,"%d:%02d",s/60,s%60)
-    fun close() { closed = true; ++artGeneration; artTask?.cancel(true); artworkWorker.shutdownNow(); main.removeCallbacksAndMessages(null); art.setImageDrawable(null) }
+    fun close() { closed = true; ++artGeneration; artTask?.cancel(true); artworkWorker.shutdownNow(); main.removeCallbacksAndMessages(null); art.setImageDrawable(null); compactArt.setImageDrawable(null) }
 }

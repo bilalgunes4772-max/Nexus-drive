@@ -28,13 +28,14 @@ def activity(s):
     s=replace_once(s,'private var nightOverlay: NightProjectionOverlay? = null','''private var nightOverlay: NightProjectionOverlay? = null
     private var nexusPanel: com.andrerinas.openheadunit.view.NexusPanel? = null
     private var nexusPanelTouch = false
-    private var nexusPanelRequested = false
+    private var nexusPanelRequested = true
+    private var nexusMapOpened = false
     private val nexusPrefs by lazy { getSharedPreferences("nexus_cockpit", MODE_PRIVATE) }
 
     private fun updateNexusPanel() {
         val panel = nexusPanel ?: return
         val cfg = resources.configuration
-        val wide = cfg.screenWidthDp >= 720 && cfg.screenHeightDp >= 360 &&
+        val wide = cfg.screenWidthDp >= 600 && cfg.screenHeightDp >= 320 &&
             cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val show = nexusPanelRequested && wide &&
             commManager.connectionState.value is CommManager.ConnectionState.TransportStarted &&
@@ -44,11 +45,18 @@ def activity(s):
             dimmerView?.visibility != View.VISIBLE
         val desired = if(show) View.VISIBLE else View.GONE
         if(show) {
-            val width = (cfg.screenWidthDp * .28f).toInt().coerceIn(210, 300)
+            val width = (cfg.screenWidthDp * .35f).toInt().coerceIn(192, 360).coerceAtMost(cfg.screenWidthDp - 400)
             val pixels = (width * resources.displayMetrics.density).toInt()
             if(panel.layoutParams.width != pixels) panel.layoutParams = panel.layoutParams.apply { this.width = pixels }
         }
         if(panel.visibility != desired) panel.visibility = desired
+        if(show && !nexusMapOpened) {
+            nexusMapOpened = true
+            // Request the genuine phone-rendered navigation app once per connection.
+            commManager.send(65538, true)
+            commManager.send(65538, false)
+        }
+        if(commManager.connectionState.value !is CommManager.ConnectionState.TransportStarted) nexusMapOpened = false
     }
 
     private fun setNexusPanel(enabled: Boolean) {
@@ -59,9 +67,8 @@ def activity(s):
 
     private fun attachNexusPanel() {
         val parent = findViewById<android.widget.LinearLayout>(R.id.nexus_projection_root)
-        // Full-size stock projection remains one Back-menu tap away. Keep split view opt-in until
-        // the physical display's geometry has been tested.
-        nexusPanelRequested = nexusPrefs.getBoolean("enabled", false)
+        // Default to Nexus layout on supported wide displays; retain explicit full-screen choice.
+        nexusPanelRequested = nexusPrefs.getBoolean("enabled", true)
         val panel = com.andrerinas.openheadunit.view.NexusPanel(this, { key ->
             if(!LockedInputPolicy.engaged && commManager.connectionState.value is CommManager.ConnectionState.TransportStarted) {
                 if(key == android.view.KeyEvent.KEYCODE_SEARCH) commManager.sendToggleVoiceAssistant()
@@ -143,6 +150,11 @@ for folder, entries in {
 }.items():
     p=res/folder/"nexus_strings.xml"
     p.write_text("<resources>\n"+"\n".join('    <string name="%s">%s</string>'%(k,v) for k,v in entries.items())+"\n</resources>\n",encoding="utf-8")
+
+# Original, consistent local cockpit icon set.
+for name, path_data in {"nexus_ic_play":"M8,5 L19,12 L8,19 Z","nexus_ic_pause":"M7,5 H10 V19 H7 Z M14,5 H17 V19 H14 Z","nexus_ic_prev":"M6,5 H8 V19 H6 Z M19,5 L9,12 L19,19 Z","nexus_ic_next":"M16,5 H18 V19 H16 Z M5,5 L15,12 L5,19 Z","nexus_ic_expand":"M4,4 H10 V6 H6 V10 H4 Z M14,4 H20 V10 H18 V6 H14 Z M4,14 H6 V18 H10 V20 H4 Z M18,14 H20 V20 H14 V18 H18 Z","nexus_ic_nav":"M12,3 L21,21 L12,17 L3,21 Z","nexus_ic_phone":"M6.6,3.6 L10,7 L8,10 C9.5,13 11,14.5 14,16 L17,14 L20.4,17.4 L19,20 C11,22 2,13 4,5 Z","nexus_ic_voice":"M12,3 C10.3,3 9,4.3 9,6 V11 C9,12.7 10.3,14 12,14 C13.7,14 15,12.7 15,11 V6 C15,4.3 13.7,3 12,3 Z M5,11 H7 C7,14 9,16 12,16 C15,16 17,14 17,11 H19 C19,15 16.5,17.5 13,18 V21 H11 V18 C7.5,17.5 5,15 5,11 Z"}.items():
+    (res/"drawable"/(name+".xml")).write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFF" android:pathData="'+path_data+'"/></vector>',encoding="utf-8")
+
 # Targeted regression tests for actual AA payload fields and state retirement.
 test=root/"app/src/test/java/com/andrerinas/openheadunit/aap/NexusPanelStateTest.kt"
 test.write_text("""package com.andrerinas.openheadunit.aap
