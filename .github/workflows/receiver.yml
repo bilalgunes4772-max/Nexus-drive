@@ -11,7 +11,7 @@ permissions:
 jobs:
   receiver:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,6 +25,7 @@ jobs:
       - name: Prepare attributed receiver source
         run: |
           python3 receiver/prepare.py engine
+          python3 receiver/cockpit.py engine
           tar --exclude=.git -czf "$RUNNER_TEMP/nexus-receiver-source.tar.gz" -C engine .
       - uses: actions/setup-java@v4
         with:
@@ -41,7 +42,7 @@ jobs:
         working-directory: engine
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleGithubDebug --no-daemon --stacktrace
+          ./gradlew :app:testGithubDebugUnitTest --tests '*NightOverlayStateTest' --tests '*NexusPanelStateTest' :app:assembleGithubDebug --no-daemon --stacktrace
           mkdir -p "$RUNNER_TEMP/nexus-apk"
           APK=$(find app/build/outputs/apk/github/debug -name '*.apk' -type f | head -1)
           test -n "$APK"

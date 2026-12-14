@@ -1,0 +1,162 @@
+package com.andrerinas.openheadunit.view
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import com.andrerinas.openheadunit.R
+import com.andrerinas.openheadunit.aap.NightOverlayState
+import com.google.protobuf.ByteString
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/** A native side card, not a screen capture. The real AA canvas stays a separate sibling. */
+internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, private val closePanel: () -> Unit) : LinearLayout(context) {
+    private val main = Handler(Looper.getMainLooper())
+    private val artworkWorker = Executors.newSingleThreadExecutor()
+    private var artKey = ByteString.EMPTY
+    private var artGeneration = 0
+    private var closed = false
+    private var connected = false
+    private val foreground = 0xfff1f5fb.toInt()
+    private val muted = 0xffaebcd0.toInt()
+    private val accent = 0xff9bbdff.toInt()
+    private val source = label(12f, muted, true)
+    private val title = label(20f, foreground, true).apply { maxLines = 2 }
+    private val artist = label(14f, muted)
+    private val art = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        background = shape(0xff253449.toInt(), 12)
+        contentDescription = context.getString(R.string.nexus_album_cover)
+    }
+    private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
+    private val elapsed = label(12f, muted)
+    private val previous = control(android.R.drawable.ic_media_previous, R.string.nexus_previous, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+    private val play = control(android.R.drawable.ic_media_play, R.string.nexus_play, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+    private val next = control(android.R.drawable.ic_media_next, R.string.nexus_next, KeyEvent.KEYCODE_MEDIA_NEXT)
+    private val road = label(16f, foreground, true).apply { maxLines = 2 }
+    private val maneuver = label(13f, muted).apply { maxLines = 2 }
+    private val routeCard = column()
+    private val mediaCard = column()
+
+    init {
+        orientation = VERTICAL
+        setPadding(dp(8), dp(12), dp(12), dp(12))
+        setBackgroundColor(0xff0b0f15.toInt())
+        val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        val header = label(13f, accent, true).apply { setText(R.string.nexus_media) }
+        top.addView(header, LayoutParams(0, dp(44), 1f))
+        val expand = ImageButton(context).apply {
+            setImageResource(android.R.drawable.ic_menu_crop)
+            setColorFilter(foreground)
+            background = shape(0xff202a38.toInt(), 10)
+            contentDescription = context.getString(R.string.nexus_full_map)
+            setOnClickListener { closePanel() }
+        }
+        top.addView(expand, LayoutParams(dp(48), dp(44)))
+        addView(top, LayoutParams(-1, -2))
+        mediaCard.background = shape(0xff151c27.toInt(), 16)
+        mediaCard.setPadding(dp(10), dp(10), dp(10), dp(10))
+        val artFrame = android.widget.FrameLayout(context)
+        artFrame.addView(art, android.widget.FrameLayout.LayoutParams(-1,-1))
+        mediaCard.addView(artFrame, LayoutParams(-1, 0, 1f))
+        mediaCard.addView(source, LayoutParams(-1, dp(20)))
+        mediaCard.addView(title, LayoutParams(-1, -2))
+        mediaCard.addView(artist, LayoutParams(-1, dp(24)))
+        mediaCard.addView(progress, LayoutParams(-1, dp(10)))
+        mediaCard.addView(elapsed, LayoutParams(-1, dp(20)))
+        val controls = LinearLayout(context)
+        listOf(previous, play, next).forEachIndexed { index, view ->
+            controls.addView(view, LayoutParams(0, dp(48), 1f).apply { if(index > 0) leftMargin = dp(4) })
+        }
+        mediaCard.addView(controls, LayoutParams(-1, -2))
+        addView(mediaCard, LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
+        routeCard.background = shape(0xff151c27.toInt(), 14)
+        routeCard.setPadding(dp(10), dp(8), dp(10), dp(8))
+        routeCard.addView(label(11f, accent, true).apply { setText(R.string.nexus_next_turn) })
+        routeCard.addView(road); routeCard.addView(maneuver)
+        addView(routeCard, LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        routeCard.visibility = GONE
+        render(NightOverlayState.Content())
+    }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
+    private fun shape(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun column() = LinearLayout(context).apply { orientation = VERTICAL }
+    private fun label(size: Float, color: Int, bold: Boolean = false) = TextView(context).apply {
+        textSize = size; setTextColor(color); maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_VERTICAL; includeFontPadding = true
+        if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private fun control(icon: Int, description: Int, key: Int) = ImageButton(context).apply {
+        setImageResource(icon); setColorFilter(Color.WHITE)
+        background = shape(if (key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) 0xff355685.toInt() else 0xff253449.toInt(), 10)
+        contentDescription = context.getString(description)
+        setOnClickListener { if (connected) sendKey(key) }
+    }
+    fun connection(ready: Boolean) {
+        connected = ready
+        for (button in listOf(previous, play, next)) { button.isEnabled = ready; button.alpha = if(ready) 1f else .45f }
+        if (!ready) render(NightOverlayState.Content())
+    }
+    fun render(content: NightOverlayState.Content) {
+        if (closed) return
+        val media = content.source.lowercase(Locale.ROOT)
+        source.text = when {
+            media.contains("spotify") -> "Spotify"
+            media.contains("youtube") -> "YouTube Music"
+            content.source.isNotBlank() -> content.source.take(80)
+            else -> context.getString(R.string.nexus_media)
+        }
+        title.text = content.title.ifBlank { context.getString(R.string.nexus_no_track) }
+        artist.text = content.artist
+        play.setImageResource(if(content.isPlaying == true) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+        play.contentDescription = context.getString(if(content.isPlaying == true) R.string.nexus_pause else R.string.nexus_play)
+        val duration = content.durationSeconds
+        val position = content.positionSeconds
+        progress.visibility = if(duration > 0) VISIBLE else INVISIBLE
+        progress.progress = if(duration > 0) (1000.0 * position.coerceIn(0, duration) / duration).toInt() else 0
+        elapsed.text = if(duration > 0) "${time(position.coerceIn(0,duration))}  /  ${time(duration)}" else ""
+        if(artKey != content.artwork) {
+            artKey = content.artwork; val generation = ++artGeneration
+            art.setImageDrawable(null)
+            if (!artKey.isEmpty && artKey.size() <= 1024 * 1024) {
+                val bytes = artKey.toByteArray()
+                artworkWorker.execute {
+                    val bitmap = try {
+                        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                        if(options.outWidth <= 0 || options.outHeight <= 0 || options.outWidth > 12000 || options.outHeight > 12000) null
+                        else {
+                            var sample = 1
+                            while(maxOf(options.outWidth,options.outHeight) / sample > 512) sample *= 2
+                            BitmapFactory.decodeByteArray(bytes,0,bytes.size,BitmapFactory.Options().apply { inSampleSize = sample })
+                        }
+                    } catch(_: Exception) { null }
+                    main.post { if(!closed && generation == artGeneration) art.setImageBitmap(bitmap) else bitmap?.recycle() }
+                }
+            }
+        }
+        val nav = content.navigation
+        routeCard.visibility = if(nav == null) GONE else VISIBLE
+        if(nav != null) {
+            road.text = nav.road?.takeIf { it.isNotBlank() } ?: nav.maneuver
+            val distance = nav.distanceMeters?.takeIf { it >= 0 }?.let { if(it < 1000) "$it m" else String.format(Locale.getDefault(),"%.1f km",it/1000.0) }
+            maneuver.text = listOfNotNull(distance, nav.maneuver.takeIf { it.isNotBlank() }).joinToString(" · ")
+        }
+    }
+    private fun time(s: Long) = String.format(Locale.ROOT,"%d:%02d",s/60,s%60)
+    fun close() { closed = true; ++artGeneration; artworkWorker.shutdownNow(); main.removeCallbacksAndMessages(null); art.setImageDrawable(null) }
+}
