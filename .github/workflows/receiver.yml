@@ -15,6 +15,8 @@ jobs:
   receiver:
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    outputs:
+      signed: ${{ steps.sign.outputs.ready }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +31,7 @@ jobs:
         run: |
           python3 receiver/prepare.py engine
           python3 receiver/cockpit.py engine
+          python3 receiver/ota_prepare.py engine
           tar --exclude=.git -czf "$RUNNER_TEMP/nexus-receiver-source.tar.gz" -C engine .
       - uses: actions/setup-java@v4
         with:
@@ -75,3 +78,36 @@ jobs:
           name: Nexus-Drive-corresponding-source
           path: ${{ runner.temp }}/nexus-receiver-source.tar.gz
           if-no-files-found: error
+      - name: Sign release for OTA
+        id: sign
+        env:
+          NEXUS_SIGNING_BUNDLE: ${{ secrets.NEXUS_SIGNING_BUNDLE }}
+        run: python3 receiver/sign_release.py
+      - uses: actions/upload-artifact@v4
+        if: steps.sign.outputs.ready == 'true'
+        with:
+          name: Nexus-Drive-OTA
+          path: ${{ runner.temp }}/nexus-release/
+          if-no-files-found: error
+  publish:
+    needs: receiver
+    if: needs.receiver.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nexus-Drive-OTA
+          path: release
+      - name: Publish verified update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v5.0.${GITHUB_RUN_NUMBER}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Version already published; immutable release retained."
+            exit 0
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Nexus Drive ${tag#v}" --notes "Nexus Drive Android Auto. Signed build; CI tests passed. Install while parked. Hardware compatibility is not certified." --latest release/Nexus-Drive.apk release/nexus-update.json release/Nexus-Drive-source.tar.gz
