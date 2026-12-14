@@ -46,12 +46,19 @@ jobs:
         working-directory: engine
         run: |
           chmod +x gradlew
-          ./gradlew :app:testGithubDebugUnitTest --tests '*NightOverlayStateTest' --tests '*NexusPanelStateTest' :app:assembleGithubDebug --no-daemon --stacktrace
+          ./gradlew :app:testGithubDebugUnitTest --tests '*NightOverlayStateTest' --tests '*NexusPanelStateTest' --tests '*NexusPlaybackClockTest' :app:assembleGithubDebug --no-daemon --stacktrace
           mkdir -p "$RUNNER_TEMP/nexus-apk"
           APK=$(find app/build/outputs/apk/github/debug -name '*.apk' -type f | head -1)
           test -n "$APK"
           cp "$APK" "$RUNNER_TEMP/nexus-apk/Nexus-Drive.apk"
           sha256sum "$RUNNER_TEMP/nexus-apk/Nexus-Drive.apk" > "$RUNNER_TEMP/nexus-apk/SHA256.txt"
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-Drive-test-results
+          path: engine/app/build/test-results/testGithubDebugUnitTest/
+          if-no-files-found: ignore
       - name: Verify APK and signing
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"

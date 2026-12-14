@@ -35,20 +35,21 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     private var anchorMs = 0L
     private var lastPosition = 0L
     private var lastPlaying: Boolean? = null
+    private var lastDuration = 0L
     private val tick = object : Runnable {
         override fun run() {
             if (closed || !connected || !isShown) return
             renderProgress()
-            main.postDelayed(this, 1000)
+            if (latest.isPlaying == true) main.postDelayed(this, 1000)
         }
     }
     private var closed = false
     private var connected = false
-    private val foreground = 0xfff1f5fb.toInt()
+    private val textPrimary = 0xfff1f5fb.toInt()
     private val muted = 0xffaebcd0.toInt()
     private val accent = 0xff9bbdff.toInt()
     private val source = label(12f, muted, true)
-    private val title = label(20f, foreground, true).apply { maxLines = 2 }
+    private val title = label(20f, textPrimary, true).apply { maxLines = 2 }
     private val artist = label(14f, muted)
     private val art = ImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -65,9 +66,10 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     private val previous = control(android.R.drawable.ic_media_previous, R.string.nexus_previous, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
     private val play = control(android.R.drawable.ic_media_play, R.string.nexus_play, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
     private val next = control(android.R.drawable.ic_media_next, R.string.nexus_next, KeyEvent.KEYCODE_MEDIA_NEXT)
-    private val road = label(16f, foreground, true).apply { maxLines = 2 }
+    private val road = label(16f, textPrimary, true).apply { maxLines = 2 }
     private val maneuver = label(13f, muted).apply { maxLines = 2 }
     private val routeCard = column()
+    private val routeHeading = label(11f, accent, true).apply { setText(R.string.nexus_next_turn) }
     private val mediaCard = column()
 
     init {
@@ -79,12 +81,12 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         top.addView(header, LayoutParams(0, dp(44), 1f))
         val expand = ImageButton(context).apply {
             setImageResource(android.R.drawable.ic_menu_crop)
-            setColorFilter(foreground)
+            setColorFilter(textPrimary)
             background = shape(0xff202a38.toInt(), 10)
             contentDescription = context.getString(R.string.nexus_full_map)
             setOnClickListener { closePanel() }
         }
-        top.addView(expand, LayoutParams(dp(48), dp(44)))
+        top.addView(expand, LayoutParams(dp(48), dp(48)))
         addView(top, LayoutParams(-1, -2))
         mediaCard.background = shape(0xff151c27.toInt(), 16)
         mediaCard.setPadding(dp(10), dp(10), dp(10), dp(10))
@@ -103,7 +105,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         addView(mediaCard, LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
         routeCard.background = shape(0xff151c27.toInt(), 14)
         routeCard.setPadding(dp(10), dp(8), dp(10), dp(8))
-        routeCard.addView(label(11f, accent, true).apply { setText(R.string.nexus_next_turn) })
+        routeCard.addView(routeHeading)
         routeCard.addView(road); routeCard.addView(maneuver)
         addView(routeCard, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         routeCard.visibility = GONE
@@ -121,7 +123,10 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         artFrame.visibility = if (compact || latest.artwork.isEmpty) GONE else VISIBLE
         title.textSize = if (compact) 17f else 20f
         title.maxLines = if (compact) 1 else 2
-        routeCard.visibility = if(latest.navigation != null && h >= dp(360)) VISIBLE else GONE
+        routeHeading.visibility = if (compact) GONE else VISIBLE
+        road.maxLines = if (compact) 1 else 2
+        maneuver.maxLines = if (compact) 1 else 2
+        routeCard.visibility = if(latest.navigation != null && h >= dp(400)) VISIBLE else GONE
     }
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
@@ -165,12 +170,15 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         if (closed) return
         val content = if (connected) incoming else NightOverlayState.Content()
         val trackChanged = latest.title != content.title || latest.artist != content.artist || latest.source != content.source
-        if(trackChanged || content.positionSeconds != lastPosition || content.isPlaying != lastPlaying) {
+        if(trackChanged || content.positionSeconds != lastPosition || content.isPlaying != lastPlaying || content.durationSeconds != lastDuration) {
             anchorMs = SystemClock.elapsedRealtime()
             lastPosition = content.positionSeconds
             lastPlaying = content.isPlaying
+            lastDuration = content.durationSeconds
         }
         latest = content
+        main.removeCallbacks(tick)
+        if(connected && isShown && content.isPlaying == true) main.postDelayed(tick, 1000)
         val media = content.source.lowercase(Locale.ROOT)
         source.text = when {
             media.contains("spotify") -> "Spotify"
@@ -206,7 +214,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
             }
         }
         val nav = content.navigation
-        routeCard.visibility = if(nav == null || (height > 0 && height < dp(360))) GONE else VISIBLE
+        routeCard.visibility = if(nav == null || (height > 0 && height < dp(400))) GONE else VISIBLE
         if(nav != null) {
             road.text = nav.road?.takeIf { it.isNotBlank() } ?: nav.maneuver
             val distance = nav.distanceMeters?.takeIf { it >= 0 }?.let { if(it < 1000) "$it m" else String.format(Locale.getDefault(),"%.1f km",it/1000.0) }
@@ -215,8 +223,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     }
     private fun renderProgress() {
         val duration = latest.durationSeconds
-        val position = (latest.positionSeconds + if(latest.isPlaying == true && connected && anchorMs > 0)
-            ((SystemClock.elapsedRealtime() - anchorMs).coerceIn(0L, 5000L) / 1000L) else 0L)
+        val position = NexusPlaybackClock.position(latest.positionSeconds, duration, latest.isPlaying == true && connected, anchorMs, SystemClock.elapsedRealtime())
         progress.visibility = if(duration > 0) VISIBLE else GONE
         elapsed.visibility = if(duration > 0) VISIBLE else GONE
         progress.progress = if(duration > 0) (1000.0 * position.coerceIn(0,duration) / duration).toInt() else 0

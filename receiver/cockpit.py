@@ -36,7 +36,10 @@ def activity(s):
         val cfg = resources.configuration
         val wide = cfg.screenWidthDp >= 720 && cfg.screenHeightDp >= 360 &&
             cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val show = nexusPanelRequested && wide && !App.isPiPActive && !settings.hudMirroring &&
+        val show = nexusPanelRequested && wide &&
+            commManager.connectionState.value is CommManager.ConnectionState.TransportStarted &&
+            findViewById<View>(R.id.loading_overlay)?.visibility != View.VISIBLE &&
+            !App.isPiPActive && !settings.hudMirroring &&
             !LockedInputPolicy.engaged && nightOverlay?.visibility != View.VISIBLE &&
             dimmerView?.visibility != View.VISIBLE
         val desired = if(show) View.VISIBLE else View.GONE
@@ -72,6 +75,10 @@ def activity(s):
         panel.visibility = View.GONE
         parent.addView(panel, android.widget.LinearLayout.LayoutParams(0, -1))
         updateNexusPanel()
+        // The video loading overlay is hidden on first frame, independently of connection state.
+        // A layout callback reevaluates the panel without polling the transport.
+        findViewById<View>(R.id.loading_overlay)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateNexusPanel() }
+        parent.viewTreeObserver.addOnGlobalLayoutListener { if(nexusPanel === panel) updateNexusPanel() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 kotlinx.coroutines.flow.combine(
@@ -81,6 +88,7 @@ def activity(s):
                     .collect { (content, ready) ->
                         panel.connection(ready)
                         panel.render(content)
+                        updateNexusPanel()
                     }
             }
         }
@@ -127,6 +135,8 @@ edit(code/"aap/AapProjectionActivity.kt",activity)
 import shutil
 here=Path(__file__).resolve().parent
 shutil.copyfile(here/"NexusPanel.kt",code/"view/NexusPanel.kt")
+shutil.copyfile(here/"NexusPlaybackClock.kt",code/"view/NexusPlaybackClock.kt")
+shutil.copyfile(here/"NexusPlaybackClockTest.kt",root/"app/src/test/java/com/andrerinas/openheadunit/view/NexusPlaybackClockTest.kt")
 for folder, entries in {
     "values":{"nexus_media":"Now playing","nexus_album_cover":"Album cover","nexus_previous":"Previous track","nexus_play":"Play","nexus_pause":"Pause","nexus_next":"Next track","nexus_full_map":"Full Android Auto screen","nexus_next_turn":"Next turn","nexus_no_track":"No track playing","nexus_split_view":"Nexus split cockpit","nexus_map":"Open navigation","nexus_phone":"Open phone","nexus_voice":"Voice assistant"},
     "values-tr":{"nexus_media":"Şimdi çalıyor","nexus_album_cover":"Albüm kapağı","nexus_previous":"Önceki parça","nexus_play":"Oynat","nexus_pause":"Duraklat","nexus_next":"Sonraki parça","nexus_full_map":"Tam Android Auto ekranı","nexus_next_turn":"Sonraki dönüş","nexus_no_track":"Müzik bekleniyor","nexus_split_view":"Nexus bölünmüş kokpit","nexus_map":"Navigasyonu aç","nexus_phone":"Telefonu aç","nexus_voice":"Sesli asistan"}
