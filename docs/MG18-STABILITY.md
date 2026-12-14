@@ -34,3 +34,6 @@ From head-unit Settings > About: actual build/model, Android/API, MCU, CPU/board
 
 ## Release decision
 Do not replace existing stable-published APK with unverified branch. First obtain device evidence, then compare transports in isolated tests. Evaluate separate receiver-process architecture against baseline before selecting migration. A successful Gradle build is not a hardware reliability test.
+
+## K706 candidate profile
+K706 and QF001 are now plausible, not confirmed. A QF001 UIS7862A Wi-Fi Direct issue was reported and later closed as working: https://github.com/andreknieriem/open-headunit/issues/703 . QF K706 field notes: https://github.com/mason-coks/qf-headunit-notes . No system modifications from that repository are applied. Long-press Bluetooth for read-only hardware details and a choice between existing system hotspot and Wi-Fi Direct. Both profiles request H.264, 720p/30, SurfaceView, contained image, no forced software decoder. Changes are explicit and refused while connection state is active. This is a conservative candidate, not a proven solution. Branch builds are debug only; no signing or OTA from this branch. Device test remains necessary.
