@@ -45,7 +45,7 @@ object NexusUpdater {
     private fun toast(activity: FragmentActivity, tr: String, en: String) =
         Toast.makeText(activity,text(activity,tr,en),Toast.LENGTH_LONG).show()
     fun check(activity: FragmentActivity, manual: Boolean) {
-        if(busy) return
+        if(busy || !visible(activity)) return
         if(!idle(activity)) {
             if(manual) toast(activity,"Önce Android Auto bağlantısını sonlandır.","End Android Auto first.")
             return
@@ -163,7 +163,7 @@ object NexusUpdater {
             try { verify(activity,dest,r); return dest } catch(e: Exception) { dest.delete() }
         }
         dir.listFiles()?.forEach { it.delete() }
-        val tmp=File(dir,"download.part")
+        val tmp=File(dir,"download.part.apk")
         val c=connect(r.url)
         try {
             c.inputStream.use { input ->
