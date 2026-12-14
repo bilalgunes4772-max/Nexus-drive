@@ -8,6 +8,9 @@ on:
       - '.github/workflows/receiver.yml'
 permissions:
   contents: read
+concurrency:
+  group: nexus-receiver-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   receiver:
     runs-on: ubuntu-latest
@@ -31,6 +34,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
       - name: Android SDK
         run: |
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -48,6 +52,12 @@ jobs:
           test -n "$APK"
           cp "$APK" "$RUNNER_TEMP/nexus-apk/Nexus-Drive.apk"
           sha256sum "$RUNNER_TEMP/nexus-apk/Nexus-Drive.apk" > "$RUNNER_TEMP/nexus-apk/SHA256.txt"
+      - name: Verify APK and signing
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          "$SDK/build-tools/36.0.0/apksigner" verify --verbose "$RUNNER_TEMP/nexus-apk/Nexus-Drive.apk"
+          "$SDK/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/nexus-apk/Nexus-Drive.apk" | tee "$RUNNER_TEMP/nexus-apk/APK-info.txt"
+          grep -F "package: name='com.nexusdrive.receiver'" "$RUNNER_TEMP/nexus-apk/APK-info.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: Nexus-Drive-Android-Auto

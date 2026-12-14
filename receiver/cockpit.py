@@ -19,7 +19,7 @@ edit(res/"layout/activity_headunit.xml", layout)
 # Session owner checks are retained; stale and retired sessions still clear/reject updates.
 def state(s):
     s=replace_once(s,'val isPlaying: Boolean? = null','val isPlaying: Boolean? = null,\n        val source: String = "",\n        val durationSeconds: Long = 0,\n        val positionSeconds: Long = 0,\n        val artwork: com.google.protobuf.ByteString = com.google.protobuf.ByteString.EMPTY')
-    s=replace_once(s,'artist = metadata.artist.trim()','artist = metadata.artist.trim(),\n            durationSeconds = if(metadata.hasDurationSeconds()) metadata.durationSeconds.toLong() and 0xffffffffL else 0,\n            positionSeconds = if(mutableContent.value.title == metadata.song.trim()) mutableContent.value.positionSeconds else 0,\n            artwork = metadata.albumArt.takeIf { it.size() <= 1024 * 1024 } ?: com.google.protobuf.ByteString.EMPTY')
+    s=replace_once(s,'artist = metadata.artist.trim()','artist = metadata.artist.trim(),\n            durationSeconds = if(metadata.hasDurationSeconds()) metadata.durationSeconds.toLong() and 0xffffffffL else 0,\n            positionSeconds = if(mutableContent.value.title == metadata.song.trim() && mutableContent.value.artist == metadata.artist.trim()) mutableContent.value.positionSeconds else 0,\n            artwork = metadata.albumArt.takeIf { it.size() <= 1024 * 1024 } ?: com.google.protobuf.ByteString.EMPTY')
     s=replace_once(s,'if (owner !== session || !session.isActive || !status.hasState()) return\n        mutableContent.value = mutableContent.value.copy(\n            isPlaying = status.state == MediaPlayback.MediaPlaybackStatus.State.PLAYING\n        )','if (owner !== session || !session.isActive) return\n        val old = mutableContent.value\n        mutableContent.value = old.copy(\n            isPlaying = if(status.hasState()) status.state == MediaPlayback.MediaPlaybackStatus.State.PLAYING else old.isPlaying,\n            source = if(status.hasMediaSource()) status.mediaSource.trim() else old.source,\n            positionSeconds = if(status.hasPlaybackSeconds()) status.playbackSeconds.toLong() and 0xffffffffL else old.positionSeconds\n        )')
     return s
 edit(code/"aap/NightOverlayState.kt",state)
@@ -61,8 +61,11 @@ def activity(s):
         nexusPanelRequested = nexusPrefs.getBoolean("enabled", false)
         val panel = com.andrerinas.openheadunit.view.NexusPanel(this, { key ->
             if(!LockedInputPolicy.engaged && commManager.connectionState.value is CommManager.ConnectionState.TransportStarted) {
-                commManager.sendLogicalKey(key, true, source = "nexus-panel")
-                commManager.sendLogicalKey(key, false, source = "nexus-panel")
+                if(key == android.view.KeyEvent.KEYCODE_SEARCH) commManager.sendToggleVoiceAssistant()
+                else {
+                    commManager.sendLogicalKey(key, true, source = "nexus-panel")
+                    commManager.sendLogicalKey(key, false, source = "nexus-panel")
+                }
             }
         }, { setNexusPanel(false) })
         nexusPanel = panel
@@ -71,12 +74,14 @@ def activity(s):
         updateNexusPanel()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                App.provide(this@AapProjectionActivity).nightOverlayState.content.collect(panel::render)
-            }
-        }
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                commManager.connectionState.collect { panel.connection(it is CommManager.ConnectionState.TransportStarted) }
+                kotlinx.coroutines.flow.combine(
+                    App.provide(this@AapProjectionActivity).nightOverlayState.content,
+                    commManager.connectionState
+                ) { content, connection -> Pair(content, connection is CommManager.ConnectionState.TransportStarted) }
+                    .collect { (content, ready) ->
+                        panel.connection(ready)
+                        panel.render(content)
+                    }
             }
         }
     }
@@ -123,8 +128,8 @@ import shutil
 here=Path(__file__).resolve().parent
 shutil.copyfile(here/"NexusPanel.kt",code/"view/NexusPanel.kt")
 for folder, entries in {
-    "values":{"nexus_media":"Now playing","nexus_album_cover":"Album cover","nexus_previous":"Previous track","nexus_play":"Play","nexus_pause":"Pause","nexus_next":"Next track","nexus_full_map":"Full Android Auto screen","nexus_next_turn":"Next turn","nexus_no_track":"No track playing","nexus_split_view":"Nexus split cockpit"},
-    "values-tr":{"nexus_media":"Şimdi çalıyor","nexus_album_cover":"Albüm kapağı","nexus_previous":"Önceki parça","nexus_play":"Oynat","nexus_pause":"Duraklat","nexus_next":"Sonraki parça","nexus_full_map":"Tam Android Auto ekranı","nexus_next_turn":"Sonraki dönüş","nexus_no_track":"Müzik bekleniyor","nexus_split_view":"Nexus bölünmüş kokpit"}
+    "values":{"nexus_media":"Now playing","nexus_album_cover":"Album cover","nexus_previous":"Previous track","nexus_play":"Play","nexus_pause":"Pause","nexus_next":"Next track","nexus_full_map":"Full Android Auto screen","nexus_next_turn":"Next turn","nexus_no_track":"No track playing","nexus_split_view":"Nexus split cockpit","nexus_map":"Open navigation","nexus_phone":"Open phone","nexus_voice":"Voice assistant"},
+    "values-tr":{"nexus_media":"Şimdi çalıyor","nexus_album_cover":"Albüm kapağı","nexus_previous":"Önceki parça","nexus_play":"Oynat","nexus_pause":"Duraklat","nexus_next":"Sonraki parça","nexus_full_map":"Tam Android Auto ekranı","nexus_next_turn":"Sonraki dönüş","nexus_no_track":"Müzik bekleniyor","nexus_split_view":"Nexus bölünmüş kokpit","nexus_map":"Navigasyonu aç","nexus_phone":"Telefonu aç","nexus_voice":"Sesli asistan"}
 }.items():
     p=res/folder/"nexus_strings.xml"
     p.write_text("<resources>\n"+"\n".join('    <string name="%s">%s</string>'%(k,v) for k,v in entries.items())+"\n</resources>\n",encoding="utf-8")
@@ -145,6 +150,13 @@ class NexusPanelStateTest {
         state.playback(session,MediaPlayback.MediaPlaybackStatus.newBuilder().setPlaybackSeconds(26).build())
         assertEquals(true,state.content.value.isPlaying)
         state.close(session); assertEquals(NightOverlayState.Content(),state.content.value)
+    }
+    @Test fun sameTitleDifferentArtistResetsPosition() {
+        val state=NightOverlayState(); val session=AaPresentationSession(); state.begin(session)
+        state.metadata(session,MediaPlayback.MediaMetaData.newBuilder().setSong("Same").setArtist("First").build())
+        state.playback(session,MediaPlayback.MediaPlaybackStatus.newBuilder().setPlaybackSeconds(40).build())
+        state.metadata(session,MediaPlayback.MediaMetaData.newBuilder().setSong("Same").setArtist("Second").build())
+        assertEquals(0L,state.content.value.positionSeconds)
     }
     @Test fun newTrackClearsPreviousArtworkAndPosition() {
         val state=NightOverlayState(); val session=AaPresentationSession(); state.begin(session)

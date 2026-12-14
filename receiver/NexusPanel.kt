@@ -1,7 +1,6 @@
 package com.andrerinas.openheadunit.view
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -22,6 +21,8 @@ import com.andrerinas.openheadunit.aap.NightOverlayState
 import com.google.protobuf.ByteString
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import android.os.SystemClock
 
 /** A native side card, not a screen capture. The real AA canvas stays a separate sibling. */
 internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, private val closePanel: () -> Unit) : LinearLayout(context) {
@@ -29,6 +30,18 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     private val artworkWorker = Executors.newSingleThreadExecutor()
     private var artKey = ByteString.EMPTY
     private var artGeneration = 0
+    private var artTask: Future<*>? = null
+    private var latest = NightOverlayState.Content()
+    private var anchorMs = 0L
+    private var lastPosition = 0L
+    private var lastPlaying: Boolean? = null
+    private val tick = object : Runnable {
+        override fun run() {
+            if (closed || !connected || !isShown) return
+            renderProgress()
+            main.postDelayed(this, 1000)
+        }
+    }
     private var closed = false
     private var connected = false
     private val foreground = 0xfff1f5fb.toInt()
@@ -44,6 +57,11 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     }
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
     private val elapsed = label(12f, muted)
+    private val artFrame = android.widget.FrameLayout(context)
+    private val quick = LinearLayout(context)
+    private val navButton = control(android.R.drawable.ic_menu_mapmode, R.string.nexus_map, 65538)
+    private val phoneButton = control(android.R.drawable.ic_menu_call, R.string.nexus_phone, 65540)
+    private val voiceButton = control(android.R.drawable.ic_btn_speak_now, R.string.nexus_voice, KeyEvent.KEYCODE_SEARCH)
     private val previous = control(android.R.drawable.ic_media_previous, R.string.nexus_previous, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
     private val play = control(android.R.drawable.ic_media_play, R.string.nexus_play, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
     private val next = control(android.R.drawable.ic_media_next, R.string.nexus_next, KeyEvent.KEYCODE_MEDIA_NEXT)
@@ -70,10 +88,9 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         addView(top, LayoutParams(-1, -2))
         mediaCard.background = shape(0xff151c27.toInt(), 16)
         mediaCard.setPadding(dp(10), dp(10), dp(10), dp(10))
-        val artFrame = android.widget.FrameLayout(context)
         artFrame.addView(art, android.widget.FrameLayout.LayoutParams(-1,-1))
         mediaCard.addView(artFrame, LayoutParams(-1, 0, 1f))
-        mediaCard.addView(source, LayoutParams(-1, dp(20)))
+        mediaCard.addView(source, LayoutParams(-1, dp(20)).apply { topMargin = dp(4) })
         mediaCard.addView(title, LayoutParams(-1, -2))
         mediaCard.addView(artist, LayoutParams(-1, dp(24)))
         mediaCard.addView(progress, LayoutParams(-1, dp(10)))
@@ -90,7 +107,37 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         routeCard.addView(road); routeCard.addView(maneuver)
         addView(routeCard, LayoutParams(-1, -2).apply { topMargin = dp(8) })
         routeCard.visibility = GONE
-        render(NightOverlayState.Content())
+        listOf(navButton, phoneButton, voiceButton).forEachIndexed { index, view ->
+            quick.addView(view, LayoutParams(0, dp(48), 1f).apply { if(index > 0) leftMargin = dp(6) })
+        }
+        addView(quick, LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        isClickable = true
+        connection(false)
+    }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Keep touch targets and song text visible before allocating any height to the cover.
+        val compact = h < dp(440)
+        artFrame.visibility = if (compact || latest.artwork.isEmpty) GONE else VISIBLE
+        title.textSize = if (compact) 17f else 20f
+        title.maxLines = if (compact) 1 else 2
+        routeCard.visibility = if(latest.navigation != null && h >= dp(360)) VISIBLE else GONE
+    }
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        // This override can run during View construction: only schedule after attach.
+        if (windowToken == null) return
+        main.removeCallbacks(tick)
+        if (visibility == VISIBLE && connected && !closed) main.post(tick)
+    }
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        main.removeCallbacks(tick)
+        if (connected && !closed) main.post(tick)
+    }
+    override fun onDetachedFromWindow() {
+        main.removeCallbacks(tick)
+        super.onDetachedFromWindow()
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
     private fun shape(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
@@ -107,12 +154,23 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         setOnClickListener { if (connected) sendKey(key) }
     }
     fun connection(ready: Boolean) {
+        if (connected == ready && ready) return
         connected = ready
-        for (button in listOf(previous, play, next)) { button.isEnabled = ready; button.alpha = if(ready) 1f else .45f }
+        for (button in listOf(previous, play, next, navButton, phoneButton, voiceButton)) { button.isEnabled = ready; button.alpha = if(ready) 1f else .45f }
+        main.removeCallbacks(tick)
         if (!ready) render(NightOverlayState.Content())
+        else if (isShown) main.post(tick)
     }
-    fun render(content: NightOverlayState.Content) {
+    fun render(incoming: NightOverlayState.Content) {
         if (closed) return
+        val content = if (connected) incoming else NightOverlayState.Content()
+        val trackChanged = latest.title != content.title || latest.artist != content.artist || latest.source != content.source
+        if(trackChanged || content.positionSeconds != lastPosition || content.isPlaying != lastPlaying) {
+            anchorMs = SystemClock.elapsedRealtime()
+            lastPosition = content.positionSeconds
+            lastPlaying = content.isPlaying
+        }
+        latest = content
         val media = content.source.lowercase(Locale.ROOT)
         source.text = when {
             media.contains("spotify") -> "Spotify"
@@ -124,17 +182,15 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         artist.text = content.artist
         play.setImageResource(if(content.isPlaying == true) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
         play.contentDescription = context.getString(if(content.isPlaying == true) R.string.nexus_pause else R.string.nexus_play)
-        val duration = content.durationSeconds
-        val position = content.positionSeconds
-        progress.visibility = if(duration > 0) VISIBLE else INVISIBLE
-        progress.progress = if(duration > 0) (1000.0 * position.coerceIn(0, duration) / duration).toInt() else 0
-        elapsed.text = if(duration > 0) "${time(position.coerceIn(0,duration))}  /  ${time(duration)}" else ""
+        renderProgress()
+        artFrame.visibility = if(height >= dp(440) && !content.artwork.isEmpty) VISIBLE else GONE
         if(artKey != content.artwork) {
+            artTask?.cancel(true)
             artKey = content.artwork; val generation = ++artGeneration
             art.setImageDrawable(null)
             if (!artKey.isEmpty && artKey.size() <= 1024 * 1024) {
                 val bytes = artKey.toByteArray()
-                artworkWorker.execute {
+                artTask = artworkWorker.submit {
                     val bitmap = try {
                         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
@@ -150,13 +206,22 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
             }
         }
         val nav = content.navigation
-        routeCard.visibility = if(nav == null) GONE else VISIBLE
+        routeCard.visibility = if(nav == null || (height > 0 && height < dp(360))) GONE else VISIBLE
         if(nav != null) {
             road.text = nav.road?.takeIf { it.isNotBlank() } ?: nav.maneuver
             val distance = nav.distanceMeters?.takeIf { it >= 0 }?.let { if(it < 1000) "$it m" else String.format(Locale.getDefault(),"%.1f km",it/1000.0) }
             maneuver.text = listOfNotNull(distance, nav.maneuver.takeIf { it.isNotBlank() }).joinToString(" · ")
         }
     }
+    private fun renderProgress() {
+        val duration = latest.durationSeconds
+        val position = (latest.positionSeconds + if(latest.isPlaying == true && connected && anchorMs > 0)
+            ((SystemClock.elapsedRealtime() - anchorMs).coerceIn(0L, 5000L) / 1000L) else 0L)
+        progress.visibility = if(duration > 0) VISIBLE else GONE
+        elapsed.visibility = if(duration > 0) VISIBLE else GONE
+        progress.progress = if(duration > 0) (1000.0 * position.coerceIn(0,duration) / duration).toInt() else 0
+        elapsed.text = if(duration > 0) "${time(position.coerceIn(0,duration))}  /  ${time(duration)}" else ""
+    }
     private fun time(s: Long) = String.format(Locale.ROOT,"%d:%02d",s/60,s%60)
-    fun close() { closed = true; ++artGeneration; artworkWorker.shutdownNow(); main.removeCallbacksAndMessages(null); art.setImageDrawable(null) }
+    fun close() { closed = true; ++artGeneration; artTask?.cancel(true); artworkWorker.shutdownNow(); main.removeCallbacksAndMessages(null); art.setImageDrawable(null) }
 }
