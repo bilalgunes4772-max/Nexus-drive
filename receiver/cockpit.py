@@ -16,6 +16,12 @@ def layout(s):
     assert s.rstrip().endswith("</FrameLayout>")
     return s.rstrip()+"\n</LinearLayout>\n"
 edit(res/"layout/activity_headunit.xml", layout)
+def shell(s):
+    s=replace_once(s,'<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"\n    android:id="@+id/nexus_projection_root"','<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#090D13">\n<LinearLayout\n    android:id="@+id/nexus_projection_root"')
+    s=replace_once(s,'android:orientation="horizontal"\n    android:layout_width="match_parent"\n    android:layout_height="match_parent"','android:orientation="horizontal"\n    android:layout_width="match_parent"\n    android:layout_height="0dp" android:layout_weight="1"')
+    return s.rstrip()+"\n</LinearLayout>\n"
+edit(res/"layout/activity_headunit.xml",shell)
+
 # Session owner checks are retained; stale and retired sessions still clear/reject updates.
 def state(s):
     s=replace_once(s,'val isPlaying: Boolean? = null','val isPlaying: Boolean? = null,\n        val source: String = "",\n        val durationSeconds: Long = 0,\n        val positionSeconds: Long = 0,\n        val artwork: com.google.protobuf.ByteString = com.google.protobuf.ByteString.EMPTY')
@@ -28,6 +34,7 @@ def activity(s):
     s=replace_once(s,'private var nightOverlay: NightProjectionOverlay? = null','''private var nightOverlay: NightProjectionOverlay? = null
     private var nexusPanel: com.andrerinas.openheadunit.view.NexusPanel? = null
     private var nexusPanelTouch = false
+    private var nexusGreeting: com.andrerinas.openheadunit.view.NexusGreeting? = null
     private var nexusPanelRequested = true
     private var nexusMapOpened = false
     private val nexusPrefs by lazy { getSharedPreferences("nexus_cockpit", MODE_PRIVATE) }
@@ -49,6 +56,7 @@ def activity(s):
             if(panel.layoutParams.width != pixels) panel.layoutParams = panel.layoutParams.apply { this.width = pixels }
         }
         if(panel.visibility != desired) panel.visibility = desired
+        nexusGreeting?.let { if(it.visibility != desired) it.visibility = desired }
         if(show && !nexusMapOpened) {
             nexusMapOpened = true
             // Request the genuine phone-rendered navigation app once per connection.
@@ -80,6 +88,11 @@ def activity(s):
         nexusPanel = panel
         panel.visibility = View.GONE
         parent.addView(panel, android.widget.LinearLayout.LayoutParams(0, -1))
+        val shell = parent.parent as android.widget.LinearLayout
+        val header = com.andrerinas.openheadunit.view.NexusGreeting(this)
+        nexusGreeting = header
+        header.visibility = View.GONE
+        shell.addView(header, 0, android.widget.LinearLayout.LayoutParams(-1, (52 * resources.displayMetrics.density).toInt()))
         updateNexusPanel()
         // The video loading overlay is hidden on first frame, independently of connection state.
         // A layout callback reevaluates the panel without polling the transport.
@@ -110,12 +123,13 @@ def activity(s):
             return true
         }
         if(ev.actionMasked == MotionEvent.ACTION_DOWN) {
-            val panel = nexusPanel
             val xy = IntArray(2)
-            panel?.getLocationInWindow(xy)
-            nexusPanelTouch = panel?.visibility == View.VISIBLE &&
-                ev.x >= xy[0] && ev.x < xy[0] + panel.width &&
-                ev.y >= xy[1] && ev.y < xy[1] + panel.height
+            nexusPanelTouch = listOfNotNull(nexusPanel, nexusGreeting).any { local ->
+                local.getLocationInWindow(xy)
+                local.visibility == View.VISIBLE &&
+                    ev.x >= xy[0] && ev.x < xy[0] + local.width &&
+                    ev.y >= xy[1] && ev.y < xy[1] + local.height
+            }
         }
         if(nexusPanelTouch) {
             val handled = super.dispatchTouchEvent(ev)
@@ -132,7 +146,7 @@ def activity(s):
     s=replace_once(s,'R.string.switch_driver -> {\n                        switchDriver()\n                    }','R.string.switch_driver -> {\n                        switchDriver()\n                    }\n                    R.string.nexus_full_map -> setNexusPanel(false)\n                    R.string.nexus_split_view -> setNexusPanel(true)')
     s=replace_once(s,'            show()\n        }\n    }\n\n    override fun onSurfaceCreated','            show()\n        }\n        updateNexusPanel()\n    }\n\n    override fun onSurfaceCreated')
     s=replace_once(s,'AppLog.i("AapProjectionActivity: dimmer off")\n        }\n    }','AppLog.i("AapProjectionActivity: dimmer off")\n        }\n        updateNexusPanel()\n    }')
-    s=replace_once(s,'override fun onDestroy() {\n        clearTwoFingerTracking()','override fun onDestroy() {\n        nexusPanel?.close()\n        nexusPanel = null\n        clearTwoFingerTracking()')
+    s=replace_once(s,'override fun onDestroy() {\n        clearTwoFingerTracking()','override fun onDestroy() {\n        nexusPanel?.close()\n        nexusPanel = null\n        nexusGreeting = null\n        clearTwoFingerTracking()')
     # Keep Kotlin compiler smart-cast independent of nullable Java view and avoid a constant condition.
     s=s.replace('panel?.visibility == View.VISIBLE &&','panel != null && panel.visibility == View.VISIBLE &&').replace('val handled = super.dispatchTouchEvent(ev)\n            if(ev.actionMasked','super.dispatchTouchEvent(ev)\n            if(ev.actionMasked').replace('return handled || true','return true')
     return s
@@ -141,6 +155,9 @@ edit(code/"aap/AapProjectionActivity.kt",activity)
 import shutil
 here=Path(__file__).resolve().parent
 shutil.copyfile(here/"NexusPanel.kt",code/"view/NexusPanel.kt")
+shutil.copyfile(here/"NexusGreeting.kt",code/"view/NexusGreeting.kt")
+for folder, greet, drive in [("values","Hello Bilal","Enjoy your drive"),("values-tr","Merhaba Bilal","İyi sürüşler")]:
+    (res/folder/"nexus_greeting.xml").write_text('<resources><string name="nexus_greeting">'+greet+'</string><string name="nexus_good_drive">'+drive+'</string></resources>',encoding="utf-8")
 shutil.copyfile(here/"NexusPlaybackClock.kt",code/"view/NexusPlaybackClock.kt")
 shutil.copyfile(here/"NexusLayoutPolicy.kt",code/"view/NexusLayoutPolicy.kt")
 shutil.copyfile(here/"NexusLayoutPolicyTest.kt",root/"app/src/test/java/com/andrerinas/openheadunit/view/NexusLayoutPolicyTest.kt")

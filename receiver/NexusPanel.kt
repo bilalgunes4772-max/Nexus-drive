@@ -53,9 +53,9 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     private val day = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO
     private val textPrimary = if(day) 0xff18212b.toInt() else 0xfff3f5f7.toInt()
     private val muted = if(day) 0xff526170.toInt() else 0xffaab5c2.toInt()
-    private val neutralAccent = if(day) 0xff245c9b.toInt() else 0xffa6c8f5.toInt()
+    private val neutralAccent = if(day) 0xff99363e.toInt() else 0xffffa3ac.toInt()
     private var accent = neutralAccent
-    private val panelColor = if(day) 0xffe7ebef.toInt() else 0xff101419.toInt()
+    private val panelColor = if(day) 0xffe7ebef.toInt() else 0xff090d13.toInt()
     private val cardColor = if(day) 0xfff9fafb.toInt() else 0xff1b222b.toInt()
     private val buttonColor = if(day) 0xffe5eaf0.toInt() else 0xff303b48.toInt()
     private val trackColor = if(day) 0xffd3dce5.toInt() else 0xff394450.toInt()
@@ -80,17 +80,9 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         contentDescription = context.getString(R.string.nexus_album_cover)
         visibility = GONE
     }
-    private val quick = LinearLayout(context)
-    private val navButton = control(R.drawable.nexus_ic_nav, R.string.nexus_map, 65538)
-    private val phoneButton = control(R.drawable.nexus_ic_phone, R.string.nexus_phone, 65540)
-    private val voiceButton = control(R.drawable.nexus_ic_voice, R.string.nexus_voice, KeyEvent.KEYCODE_SEARCH)
     private val previous = control(R.drawable.nexus_ic_prev, R.string.nexus_previous, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
     private val play = control(R.drawable.nexus_ic_play, R.string.nexus_play, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
     private val next = control(R.drawable.nexus_ic_next, R.string.nexus_next, KeyEvent.KEYCODE_MEDIA_NEXT)
-    private val road = label(16f, textPrimary, true).apply { maxLines = 2 }
-    private val maneuver = label(13f, muted).apply { maxLines = 2 }
-    private val routeCard = column()
-    private val routeHeading = label(11f, accent, true).apply { setText(R.string.nexus_next_turn) }
     private val mediaCard = column()
     private val controls = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
     private val expand = ImageButton(context).apply {
@@ -109,11 +101,12 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         top.addView(source, LayoutParams(0, dp(48), 1f))
          top.addView(expand, LayoutParams(dp(48), dp(48)))
-        addView(top, LayoutParams(-1, -2))
+        mediaCard.addView(top, LayoutParams(-1, -2))
         mediaCard.background = shape(cardColor, 20)
         mediaCard.setPadding(dp(12), dp(10), dp(12), dp(10))
         art.scaleType = ImageView.ScaleType.FIT_CENTER
         artFrame.addView(art, android.widget.FrameLayout.LayoutParams(-1,-1))
+        artFrame.setPadding(dp(8),dp(3),dp(8),dp(3))
         mediaCard.addView(artFrame, LayoutParams(-1, 0, 1f))
         val trackRow = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         trackRow.addView(compactArt, LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(8) })
@@ -130,17 +123,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
             controls.addView(view, LayoutParams(0, dp(48), if(index == 1) 1.3f else 1f).apply { if(index > 0) leftMargin = dp(6) })
         }
         mediaCard.addView(controls, LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        addView(mediaCard, LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
-        routeCard.background = shape(cardColor, 16)
-        routeCard.setPadding(dp(10), dp(8), dp(10), dp(8))
-        routeCard.addView(routeHeading)
-        routeCard.addView(road); routeCard.addView(maneuver)
-        addView(routeCard, LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        routeCard.visibility = GONE
-        listOf(navButton, phoneButton, voiceButton).forEachIndexed { index, view ->
-            quick.addView(view, LayoutParams(0, dp(48), 1f).apply { if(index > 0) leftMargin = dp(6) })
-        }
-        addView(quick, LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        addView(mediaCard, LayoutParams(-1, -1))
         isClickable = true
         applyAccent(neutralAccent)
         connection(false)
@@ -151,17 +134,13 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
         updateDensityLayout()
     }
     private fun updateDensityLayout() {
-        val compact = height < dp(465) || width < dp(230)
-        val tight = height < dp(360)
+        val compact = height < dp(250) || width < dp(208)
+        val tight = height < dp(330)
         val hasArt = !latest.artwork.isEmpty
         artFrame.visibility = if (!compact && hasArt) VISIBLE else GONE
         compactArt.visibility = if(compact && hasArt) VISIBLE else GONE
-        title.textSize = if (compact) 18f else 22f
+        title.textSize = if (compact || tight) 18f else 23f
         title.maxLines = if (compact) 1 else 2
-        routeHeading.visibility = if (compact) GONE else VISIBLE
-        road.maxLines = if (compact) 1 else 2
-        maneuver.maxLines = if (compact) 1 else 2
-        routeCard.visibility = if(latest.navigation != null && height >= dp(440)) VISIBLE else GONE
         if (tight) {
             mediaCard.setPadding(dp(8), dp(6), dp(8), dp(6))
             setPadding(dp(6), dp(6), dp(6), dp(6))
@@ -193,8 +172,13 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     private fun applyAccent(color: Int) {
         accent = color
         source.setTextColor(color)
-        routeHeading.setTextColor(color)
-        play.background = ripple(color, 18)
+        val mix = if(day) .08f else .17f
+        fun blend(a:Int,b:Int):Int = Color.rgb((Color.red(a)*(1-mix)+Color.red(b)*mix).toInt(),(Color.green(a)*(1-mix)+Color.green(b)*mix).toInt(),(Color.blue(a)*(1-mix)+Color.blue(b)*mix).toInt())
+        mediaCard.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(blend(cardColor,color),cardColor)).apply {
+            cornerRadius = dp(20).toFloat()
+            setStroke(dp(1),blend(buttonColor,color))
+        }
+        play.background = ripple(color, 28)
         play.setColorFilter(if(day) Color.WHITE else 0xff101922.toInt())
         val base = shape(trackColor, 3)
         val fill = ClipDrawable(shape(color, 3), Gravity.START, ClipDrawable.HORIZONTAL)
@@ -219,7 +203,7 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
     fun connection(ready: Boolean) {
         if (connected == ready && ready) return
         connected = ready
-        for (button in listOf(previous, play, next, navButton, phoneButton, voiceButton)) { button.isEnabled = ready; button.alpha = if(ready) 1f else .45f }
+        for (button in listOf(previous, play, next)) { button.isEnabled = ready; button.alpha = if(ready) 1f else .45f }
         main.removeCallbacks(tick)
         if (!ready) render(NightOverlayState.Content())
         else if (isShown) main.post(tick)
@@ -291,13 +275,6 @@ internal class NexusPanel(context: Context, private val sendKey: (Int) -> Unit, 
                     }
                 }
             }
-        }
-        val nav = content.navigation
-        routeCard.visibility = if(nav == null || height < dp(440)) GONE else VISIBLE
-        if(nav != null) {
-            road.text = nav.road?.takeIf { it.isNotBlank() } ?: nav.maneuver
-            val distance = nav.distanceMeters?.takeIf { it >= 0 }?.let { if(it < 1000) "$it m" else String.format(Locale.getDefault(),"%.1f km",it/1000.0) }
-            maneuver.text = listOfNotNull(distance, nav.maneuver.takeIf { it.isNotBlank() }).joinToString(" · ")
         }
     }
     private fun renderProgress() {

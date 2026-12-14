@@ -43,3 +43,6 @@ A 90-second startup watchdog releases an idle, still-owned launcher when no tran
 
 ## Cockpit visual revision
 Native media panel now uses an understated neutral palette, rounded cover, separate elapsed/total labels, a custom thin progress track, prominent playback control, touch feedback, system day/night configuration at creation, and an artwork-derived accent sampled off the UI thread. Compact sizing preserves controls and hides duplicate turn details when space is limited. The independent projected surface remains unchanged; layout policy tests guarantee a nominal 400dp map allocation on supported sizes. Not a real-device visual validation.
+
+## Approved two-card design
+Local header has a static lightweight horizon illustration, personalized greeting and real clock. The media side is one cover-tinted card without weather, connection, quick-app or duplicate route cards. Actual phone-rendered map remains in the independent surface with original navigation controls. Only supported playback commands are exposed. The mockup's red map route, custom left rail, favorite/shuffle/repeat and 3D map styling are not implemented by this change; the phone controls its projection. Layout retains a 400dp nominal map allocation; hardware touch and rendering still require verification. Debug-only branch, no OTA promotion.
