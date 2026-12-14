@@ -40,3 +40,6 @@ K706 and QF001 are now plausible, not confirmed. A QF001 UIS7862A Wi-Fi Direct i
 
 ## Bounded native bring-up
 A 90-second startup watchdog releases an idle, still-owned launcher when no transport is established. If the socket is busy, it waits up to 30 seconds for a terminal state without tearing down a negotiating or live session. Native P2P is refused when the existing hotspot is detected or the probe throws; the Android probe can still miss a vendor-managed AP. Added pure policy tests. No factory service is stopped, and complete ZLink conflict detection is not claimed.
+
+## Cockpit visual revision
+Native media panel now uses an understated neutral palette, rounded cover, separate elapsed/total labels, a custom thin progress track, prominent playback control, touch feedback, system day/night configuration at creation, and an artwork-derived accent sampled off the UI thread. Compact sizing preserves controls and hides duplicate turn details when space is limited. The independent projected surface remains unchanged; layout policy tests guarantee a nominal 400dp map allocation on supported sizes. Not a real-device visual validation.

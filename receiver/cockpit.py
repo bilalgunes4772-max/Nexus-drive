@@ -35,8 +35,8 @@ def activity(s):
     private fun updateNexusPanel() {
         val panel = nexusPanel ?: return
         val cfg = resources.configuration
-        val wide = cfg.screenWidthDp >= 600 && cfg.screenHeightDp >= 320 &&
-            cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val panelWidth = com.andrerinas.openheadunit.view.NexusLayoutPolicy.panelWidth(cfg.screenWidthDp, cfg.screenHeightDp)
+        val wide = panelWidth > 0 && cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val show = nexusPanelRequested && wide &&
             commManager.connectionState.value is CommManager.ConnectionState.TransportStarted &&
             findViewById<View>(R.id.loading_overlay)?.visibility != View.VISIBLE &&
@@ -45,8 +45,7 @@ def activity(s):
             dimmerView?.visibility != View.VISIBLE
         val desired = if(show) View.VISIBLE else View.GONE
         if(show) {
-            val width = (cfg.screenWidthDp * .35f).toInt().coerceIn(192, 360).coerceAtMost(cfg.screenWidthDp - 400)
-            val pixels = (width * resources.displayMetrics.density).toInt()
+            val pixels = (panelWidth * resources.displayMetrics.density).toInt()
             if(panel.layoutParams.width != pixels) panel.layoutParams = panel.layoutParams.apply { this.width = pixels }
         }
         if(panel.visibility != desired) panel.visibility = desired
@@ -143,6 +142,8 @@ import shutil
 here=Path(__file__).resolve().parent
 shutil.copyfile(here/"NexusPanel.kt",code/"view/NexusPanel.kt")
 shutil.copyfile(here/"NexusPlaybackClock.kt",code/"view/NexusPlaybackClock.kt")
+shutil.copyfile(here/"NexusLayoutPolicy.kt",code/"view/NexusLayoutPolicy.kt")
+shutil.copyfile(here/"NexusLayoutPolicyTest.kt",root/"app/src/test/java/com/andrerinas/openheadunit/view/NexusLayoutPolicyTest.kt")
 shutil.copyfile(here/"NexusPlaybackClockTest.kt",root/"app/src/test/java/com/andrerinas/openheadunit/view/NexusPlaybackClockTest.kt")
 for folder, entries in {
     "values":{"nexus_media":"Now playing","nexus_album_cover":"Album cover","nexus_previous":"Previous track","nexus_play":"Play","nexus_pause":"Pause","nexus_next":"Next track","nexus_full_map":"Full Android Auto screen","nexus_next_turn":"Next turn","nexus_no_track":"No track playing","nexus_split_view":"Nexus split cockpit","nexus_map":"Open navigation","nexus_phone":"Open phone","nexus_voice":"Voice assistant"},
