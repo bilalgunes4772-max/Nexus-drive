@@ -32,6 +32,7 @@ jobs:
           python3 receiver/prepare.py engine
           python3 receiver/cockpit.py engine
           python3 receiver/ota_prepare.py engine
+          python3 receiver/pairing.py engine
           tar --exclude=.git -czf "$RUNNER_TEMP/nexus-receiver-source.tar.gz" -C engine .
       - uses: actions/setup-java@v4
         with:
