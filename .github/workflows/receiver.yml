@@ -83,6 +83,16 @@ jobs:
         env:
           NEXUS_SIGNING_BUNDLE: ${{ secrets.NEXUS_SIGNING_BUNDLE }}
         run: python3 receiver/sign_release.py
+      - name: OTA publication status
+        env:
+          OTA_READY: ${{ steps.sign.outputs.ready }}
+        run: |
+          if [ "$OTA_READY" = "true" ]; then
+            echo "Verified signing succeeded; release publication enabled." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::OTA signing secret unavailable. Only debug APK produced."
+            echo "OTA not published: repository signing secret unavailable." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: steps.sign.outputs.ready == 'true'
         with:
