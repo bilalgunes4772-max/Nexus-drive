@@ -32,7 +32,6 @@ settings = root / "app/src/main/java/com/andrerinas/openheadunit/utils/Settings.
 s = settings.read_text(encoding="utf-8")
 for old_value, new_value in [
     ('prefs.getInt("wifi-connection-mode", -1)', 'prefs.getInt("wifi-connection-mode", 3)'),
-    ('prefs.getBoolean("auto-connect-last-session", false)', 'prefs.getBoolean("auto-connect-last-session", true)'),
     ('prefs.getBoolean("show-home-clock", false)', 'prefs.getBoolean("show-home-clock", true)'),
 ]:
     assert s.count(old_value) == 1, old_value
