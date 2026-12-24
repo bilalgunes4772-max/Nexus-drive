@@ -7,9 +7,20 @@ out=${2:?output directory}
 mkdir -p "$out"
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 export ANDROID_SERIAL=emulator-5556
+# New avdmanager and the emulator can default to different XDG / ~/.android locations.
+export ANDROID_USER_HOME="$RUNNER_TEMP/nexus-android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-34;default;x86_64'
 sdkmanager 'platform-tools' 'emulator' "$image" >/dev/null
-printf 'no\n' | avdmanager create avd --name nexus_ci --package "$image" --device pixel_2
+printf 'no\n' | avdmanager create avd --name nexus_ci --package "$image" --device pixel_2 \
+  --path "$ANDROID_AVD_HOME/nexus_ci.avd"
+test -s "$ANDROID_AVD_HOME/nexus_ci.avd/config.ini"
+if [[ ! -s "$ANDROID_AVD_HOME/nexus_ci.ini" ]]; then
+  printf 'avd.ini.encoding=UTF-8\npath=%s/nexus_ci.avd\ntarget=android-34\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/nexus_ci.ini"
+fi
+emulator -list-avds | grep -Fx nexus_ci
 if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
   if command -v setfacl >/dev/null; then
     sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -27,7 +38,7 @@ cleanup() {
     timeout 10 adb logcat -b crash -d > "$out/crash.txt" || true
     timeout 10 adb emu kill || true
   fi
-  tail -20 "$out/avd.txt"
+  tail -30 "$out/avd.txt"
   if [ -e "$out/crash.txt" ]; then cat "$out/crash.txt"; fi
 }
 trap cleanup EXIT
@@ -55,7 +66,7 @@ snapshot() {
   adb shell uiautomator dump /sdcard/view.xml >/dev/null
   adb exec-out cat /sdcard/view.xml > "$out/$1.xml"
   adb exec-out screencap -p > "$out/$1.png"
-  grep -Fq "$pkg" "$out/$1.xml"
+  grep -Fq "$pkg" "$out/$1.xml" || { head -c 1500 "$out/$1.xml"; exit 1; }
 }
 launch
 snapshot first
