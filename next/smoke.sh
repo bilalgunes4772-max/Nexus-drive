@@ -65,6 +65,23 @@ launch() {
 snapshot() {
   adb shell uiautomator dump /sdcard/view.xml >/dev/null
   adb exec-out cat /sdcard/view.xml > "$out/$1.xml"
+  # Android shows a one-time full-screen navigation tutorial on a clean AVD.
+  # Only acknowledge that specific tutorial. Permission prompts must never match.
+  if grep -q 'android:id/immersive_cling_title' "$out/$1.xml"; then
+    coords=$(python3 - "$out/$1.xml" <<'PY'
+import re,sys,xml.etree.ElementTree as ET
+tree=ET.parse(sys.argv[1])
+ok=next(n for n in tree.iter('node') if n.get('package')=='android' and
+        n.get('resource-id')=='android:id/ok' and n.get('clickable')=='true')
+x,y,r,b=map(int,re.findall(r'\d+',ok.get('bounds')))
+print((x+r)//2,(y+b)//2)
+PY
+)
+    adb shell input tap $coords
+    sleep 1
+    adb shell uiautomator dump /sdcard/view.xml >/dev/null
+    adb exec-out cat /sdcard/view.xml > "$out/$1.xml"
+  fi
   adb exec-out screencap -p > "$out/$1.png"
   grep -Fq "$pkg" "$out/$1.xml" || { head -c 1500 "$out/$1.xml"; exit 1; }
 }
