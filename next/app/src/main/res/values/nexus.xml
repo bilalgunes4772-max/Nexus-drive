@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nd_name">Nexus Drive Next</string>
+    <style name="NexusTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#090F18</item>
+        <item name="android:colorAccent">#78E1FF</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

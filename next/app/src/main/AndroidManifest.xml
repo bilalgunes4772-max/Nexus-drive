@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-feature android:name="android.hardware.telephony" android:required="false"/>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.ACCESS_SUPERUSER" tools:node="remove"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" tools:node="remove"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:node="remove"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>
+    <application
+        android:name=".NexusApp" android:label="@string/nd_name"
+        android:icon="@drawable/nd_icon" android:roundIcon="@drawable/nd_icon"
+        android:allowBackup="false" android:fullBackupContent="false"
+        android:hardwareAccelerated="true" android:largeHeap="true"
+        android:theme="@style/NexusTheme" android:resizeableActivity="true"
+        tools:replace="android:name,android:label,android:icon,android:roundIcon,android:allowBackup,android:fullBackupContent,android:theme"
+        tools:remove="android:localeConfig">
+        <activity android:name=".DriveActivity" android:launchMode="singleTask" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="com.carlink.core.entry.UsbRouterActivity" tools:node="remove"/>
+        <provider android:name="com.shilapi.xcertplay.update.UpdateApkProvider" tools:node="remove"/>
+    </application>
+</manifest>

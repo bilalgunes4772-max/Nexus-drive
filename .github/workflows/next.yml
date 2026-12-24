@@ -37,6 +37,23 @@ jobs:
           manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "$manager" --list | grep -E 'platforms;android-37|build-tools;37' || true
           "$manager" 'platforms;android-36' 'platforms;android-37.1' 'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;29.0.14206865' 'ndk;28.2.13676358' 'cmake;3.22.1'
-      - name: Test pinned connection engine
+      - name: Review merged resources and archive source
+        run: |
+          (cd project && python3 scripts/resource_collisions.py --check)
+          tar -czf Nexus-Drive-Next-source.tar.gz project next .github/workflows/next.yml
+      - name: Compile the host and assemble APK
         working-directory: project
-        run: ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :carlink-core:testDebugUnitTest
+        run: ./gradlew --no-daemon --no-configuration-cache --build-cache --max-workers=2 :app:assembleDebug :app:testDebugUnitTest :carlink-core:testDebugUnitTest
+      - name: Verify package, signature, and test counts
+        run: bash next/verify.sh project verification
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-Drive-Next
+          path: verification/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-Drive-Next-source
+          path: Nexus-Drive-Next-source.tar.gz
+          if-no-files-found: error
+          compression-level: 0
