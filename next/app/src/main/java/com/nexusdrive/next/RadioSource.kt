@@ -21,7 +21,7 @@ class RadioSource(private val app: Context) {
     private var listening = false
     private val adapter get() = app.getSystemService(BluetoothManager::class.java)?.adapter
     val changes: Flow<Unit> = combine(list.phones, list.availability, pairing.state,
-        ExternalBluetoothProbe.reports, DriveHost.arrival) { _, _, _, _, _ -> Unit }
+        ExternalBluetoothProbe.reports, DriveHost.arrival) { _, _, _, _, _ -> }
 
     fun missing() = DevicePreflight.requiredPermissions().filter {
         app.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED

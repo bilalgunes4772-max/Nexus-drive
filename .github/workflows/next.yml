@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: nexus-next-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -57,3 +57,25 @@ jobs:
           path: Nexus-Drive-Next-source.tar.gz
           if-no-files-found: error
           compression-level: 0
+  emulator:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nexus-Drive-Next
+          path: verification
+      - name: Install, launch and inspect Android 14 in both orientations
+        run: |
+          (cd verification && sha256sum -c SHA256SUMS)
+          bash next/smoke.sh verification/Nexus-Drive-Next.apk smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Nexus-Drive-Next-emulator
+          path: smoke/
+          if-no-files-found: warn

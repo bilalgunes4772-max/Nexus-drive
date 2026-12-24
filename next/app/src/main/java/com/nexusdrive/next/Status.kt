@@ -54,6 +54,8 @@ object Status {
         LinkProblem.WIFI_OFF -> Panel("Wi-Fi kapalı", "Wi-Fi’yi açıp geri dön. Ağ seçmen gerekmiyor.", Action.WIFI)
         LinkProblem.LOCATION_OFF -> Panel("Konum kapalı", "Bu cihaz kablosuz bağlantı için konum hizmetini istiyor.", Action.LOCATION)
         LinkProblem.PERMISSIONS -> Panel("İzin eksik", "Yakın cihazlara ve hassas konuma izin ver.", Action.SETTINGS)
+        LinkProblem.CAR_HOTSPOT_OFF, LinkProblem.CAR_HOTSPOT_DETAILS_MISSING, LinkProblem.CAR_WIFI_SETUP_FAILED ->
+            Panel("Kablosuz ağ kurulamadı", "Teybin Wi-Fi bağlantısını kontrol et. Bu cihaz otomatik ağ kurmayı desteklemeyebilir.", Action.WIFI)
         LinkProblem.PHONE_REFUSED_WIFI, LinkProblem.PHONE_DID_NOT_JOIN, LinkProblem.PHONE_NEVER_REACHED_CAR ->
             Panel("Telefon ağa katılmadı", "Telefonda Wi-Fi’yi aç ve Android Auto isteğini kontrol et.", Action.RETRY)
         LinkProblem.BLUETOOTH_UNUSABLE, LinkProblem.EXTERNAL_BLUETOOTH, LinkProblem.EXTERNAL_MODULE ->

@@ -122,7 +122,17 @@ class DriveActivity : ComponentActivity() {
         if (arrival != null && seen != arrival && allowed && now - arrival.whenMs < 20_000 &&
             (arrival.boot || phones.any { it.id.equals(arrival.address, true) })) {
             seen = arrival
-            if (arrival.boot) app.gate.newDrive()
+            if (arrival.boot) {
+                app.gate.newDrive()
+                sessions.onCarStarted()
+            } else if (prefs.autoConnectBluetooth && !prefs.autoConnectPaused && menu?.isShowing != true) {
+                val live = phones.singleOrNull { it.present && it.kind == PhoneKind.ANDROID }
+                if (live != null && live.id.equals(arrival.address, true) &&
+                    app.gate.acceptReturn(link, live.id, now)) {
+                    sessions.onBluetoothPhone(live.id, PhoneKind.ANDROID, live.label)
+                    return
+                }
+            }
         }
         next = DrivePolicy.decide(allowed, radio, phones, app.lastPhone, prefs.autoConnectBluetooth,
             prefs.autoConnectPaused, link.stage)
@@ -144,6 +154,8 @@ class DriveActivity : ComponentActivity() {
         if (Manifest.permission.ACCESS_FINE_LOCATION in permissions) permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 31 && !granted(Manifest.permission.BLUETOOTH_ADVERTISE))
             permissions.add(Manifest.permission.BLUETOOTH_ADVERTISE)
+        if (Build.VERSION.SDK_INT >= 33 && !Settings.canDrawOverlays(this) &&
+            !granted(Manifest.permission.POST_NOTIFICATIONS)) permissions.add(Manifest.permission.POST_NOTIFICATIONS)
         memory.edit().putBoolean("requested", true).apply()
         ask.launch(permissions.distinct().toTypedArray())
     }

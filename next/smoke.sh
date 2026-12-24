@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Disposable Android 14 AVD on a clean CI worker. Never connect to a physical device.
+set -euo pipefail
+apk=${1:?APK to install}
+out=${2:?output directory}
+mkdir -p "$out"
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+export ANDROID_SERIAL=emulator-5556
+image='system-images;android-34;default;x86_64'
+sdkmanager 'platform-tools' 'emulator' "$image" >/dev/null
+printf 'no\n' | avdmanager create avd --name nexus_ci --package "$image" --device pixel_2
+if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
+  if command -v setfacl >/dev/null; then
+    sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+  else
+    sudo chgrp "$(id -gn)" /dev/kvm
+    sudo chmod g+rw /dev/kvm
+  fi
+fi
+adb start-server
+emulator -avd nexus_ci -port 5556 -no-window -no-boot-anim -no-snapshot -noaudio \
+  -camera-back none -camera-front none -gpu swiftshader -memory 2048 > "$out/avd.txt" 2>&1 &
+pid=$!
+cleanup() {
+  if kill -0 "$pid" 2>/dev/null; then
+    timeout 10 adb logcat -b crash -d > "$out/crash.txt" || true
+    timeout 10 adb emu kill || true
+  fi
+  tail -20 "$out/avd.txt"
+  if [ -e "$out/crash.txt" ]; then cat "$out/crash.txt"; fi
+}
+trap cleanup EXIT
+for i in $(seq 1 100); do
+  kill -0 "$pid"
+  if [[ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
+  sleep 2
+done
+test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+adb shell input keyevent 82
+adb shell settings put system accelerometer_rotation 0
+adb shell wm density 160
+adb shell wm size 800x480
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+pkg=com.nexusdrive.next.testdrive
+adb install -t "$apk"
+launch() {
+  adb shell am start -W -n "$pkg/com.nexusdrive.next.DriveActivity"
+  sleep 3
+  adb shell pidof "$pkg"
+}
+snapshot() {
+  adb shell uiautomator dump /sdcard/view.xml >/dev/null
+  adb exec-out cat /sdcard/view.xml > "$out/$1.xml"
+  adb exec-out screencap -p > "$out/$1.png"
+  grep -Fq "$pkg" "$out/$1.xml"
+}
+launch
+snapshot first
+grep -q 'İzinleri ver' "$out/first.xml"
+coords=$(python3 - "$out/first.xml" <<'PY'
+import re,sys,xml.etree.ElementTree as ET
+button = next(v for v in ET.parse(sys.argv[1]).iter('node') if v.get('content-desc') == 'Ayarlar')
+a,b,c,d=map(int,re.findall(r'\d+',button.get('bounds')))
+print((a+c)//2,(b+d)//2)
+PY
+)
+adb shell input tap $coords
+sleep 1
+snapshot settings
+grep -q 'Otomatik bağlantı' "$out/settings.xml"
+adb shell input keyevent BACK
+adb shell am force-stop "$pkg"
+# Simulate approvals on the test AVD only. The delivered app requests each permission normally.
+for permission in ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION BLUETOOTH_CONNECT BLUETOOTH_SCAN BLUETOOTH_ADVERTISE NEARBY_WIFI_DEVICES; do
+  adb shell pm grant "$pkg" "android.permission.$permission"
+done
+launch
+snapshot ready
+! grep -q 'İzinleri ver' "$out/ready.xml" || exit 1
+grep -Eq 'eşleştir|Bluetooth|Eşleştir' "$out/ready.xml"
+adb shell wm size 480x800
+sleep 2
+snapshot tall
+adb shell pidof "$pkg"
+adb logcat -b crash -d > "$out/crash.txt"
+if grep -q "$pkg" "$out/crash.txt"; then exit 1; fi
+echo 'PASS: clean install, permission gate, settings, granted launch, layout change'

@@ -2,6 +2,7 @@
 package com.nexusdrive.next
 
 import com.carlink.core.core.Engine
+import com.carlink.core.core.LinkProblem
 import com.carlink.core.core.LinkStage
 import com.carlink.core.core.LinkState
 import com.carlink.core.core.PhoneKind
@@ -64,8 +65,23 @@ class LaunchGate {
     private var claimed: String? = null
     private var ended: Long? = null
     private var wasActive = false
+    private var failureAt: Long? = null
+
+    /** A later, genuinely new arrival can recover a terminal loss without the driver
+     * touching Retry. Never turn an SDP burst, a refusal or an old notification into a retry. */
+    fun acceptReturn(link: LinkState, phone: String?, now: Long): Boolean {
+        val failed = failureAt ?: return false
+        if (now - failed < 60_000 || link.stage != LinkStage.FAILED ||
+            phone == null || !phone.equals(link.phoneAddress, true) ||
+            link.problem !in setOf(LinkProblem.PHONE_DID_NOT_ANSWER, LinkProblem.BLUETOOTH,
+                LinkProblem.PHONE_NEVER_REACHED_CAR, LinkProblem.LINK_TOO_WEAK)) return false
+        failureAt = now
+        return true
+    }
 
     fun observe(stage: LinkStage, now: Long) {
+        if (stage != LinkStage.FAILED) failureAt = null
+        else if (failureAt == null) failureAt = now
         if (stage == LinkStage.IDLE && wasActive) {
             ended = now
             claimed = null

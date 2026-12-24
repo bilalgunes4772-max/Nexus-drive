@@ -77,4 +77,21 @@ class DrivePolicyTest {
             assertFalse(panel.hint.contains("şifre", ignoreCase = true))
         }
     }
+    @Test fun freshArrivalRecoversLossOnce() {
+        val gate = LaunchGate()
+        val state = LinkState(LinkStage.FAILED, phoneAddress = "a", problem = LinkProblem.PHONE_DID_NOT_ANSWER)
+        gate.observe(state.stage, 10)
+        assertFalse(gate.acceptReturn(state, "a", 15))
+        assertFalse(gate.acceptReturn(state, "b", 70_000))
+        assertTrue(gate.acceptReturn(state, "A", 70_000))
+        assertFalse(gate.acceptReturn(state, "A", 70_001))
+    }
+    @Test fun refusalAndWrongTypeAreNotTransient() {
+        val gate = LaunchGate()
+        gate.observe(LinkStage.FAILED, 10)
+        for (problem in listOf(LinkProblem.PHONE_REFUSED_WIFI, LinkProblem.WRONG_PHONE_TYPE, LinkProblem.PERMISSIONS)) {
+            val state = LinkState(LinkStage.FAILED, phoneAddress = "a", problem = problem)
+            assertFalse(gate.acceptReturn(state, "a", 90_000))
+        }
+    }
 }
