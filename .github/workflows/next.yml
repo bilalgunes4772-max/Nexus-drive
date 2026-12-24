@@ -1,0 +1,42 @@
+name: Nexus Drive Next
+on:
+  push:
+    branches: [next/modular]
+    paths: ['next/**', '.github/workflows/next.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nexus-next-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: F-e-n-y-x/CarLink
+          ref: 48e36ed07a1561d0fb1a5ad6c988e00d6e9cb4bd
+          path: upstream
+          persist-credentials: false
+      - name: Assemble standalone sources
+        run: bash next/assemble-tree.sh upstream project
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: SDK and native toolchains
+        run: |
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$manager" --list | grep -E 'platforms;android-37|build-tools;37' || true
+          "$manager" 'platforms;android-36' 'platforms;android-37.1' 'build-tools;36.0.0' 'build-tools;37.0.0' 'ndk;29.0.14206865' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Test pinned connection engine
+        working-directory: project
+        run: ./gradlew --no-daemon --no-configuration-cache --max-workers=2 :carlink-core:testDebugUnitTest
