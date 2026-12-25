@@ -109,6 +109,45 @@ launch
 snapshot ready
 ! grep -q 'İzinleri ver' "$out/ready.xml" || exit 1
 grep -Eq 'eşleştir|Bluetooth|Eşleştir' "$out/ready.xml"
+# Inspect the actual measurement count, not the number of UI clicks. A cached
+# completed Future must not satisfy this check.
+tap_label() {
+  local xy
+  xy=$(python3 - "$out/$1.xml" "$2" <<'PY'
+import re,sys,xml.etree.ElementTree as ET
+node=next(n for n in ET.parse(sys.argv[1]).iter('node') if sys.argv[2] in (n.get('content-desc'),n.get('text')))
+x,y,u,v=map(int,re.findall(r'\d+',node.get('bounds')))
+print((x+u)//2,(y+v)//2)
+PY
+)
+  adb shell input tap $xy
+  sleep 1
+}
+tap_label ready Ayarlar
+snapshot controls
+tap_label controls "Bağlantı bilgisi"
+snapshot before
+adb shell input keyevent BACK
+sleep 1
+tap_label ready Ayarlar
+sleep 1
+tap_label controls "Bluetooth’u yeniden kontrol et"
+sleep 2
+snapshot refreshed
+tap_label refreshed Ayarlar
+tap_label controls "Bağlantı bilgisi"
+snapshot after
+python3 - "$out" <<'PY'
+import sys,re,pathlib,xml.etree.ElementTree as ET
+def count(label):
+    texts=" ".join(n.get("text","") for n in ET.parse(pathlib.Path(sys.argv[1])/(label+".xml")).iter("node"))
+    return int(re.search(r'Kontrol · (\d+)', texts).group(1))
+a,b=count("before"),count("after")
+assert b>a>=1,(a,b)
+print('PASS: fresh Bluetooth probe',a,'->',b)
+PY
+adb shell input keyevent BACK
+sleep 1
 adb shell wm size 480x800
 sleep 2
 snapshot tall

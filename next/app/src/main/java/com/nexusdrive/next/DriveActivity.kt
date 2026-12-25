@@ -22,10 +22,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.andrerinas.openheadunit.aap.AapProjectionActivity
 import com.carlink.core.connection.*
 import com.carlink.core.core.*
-import com.carlink.core.detect.ExternalBluetoothProbe
 import com.carlink.core.settings.CarLinkPreferences
 import com.carlink.core.settings.UnifiedSettingsStore
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class DriveActivity : ComponentActivity() {
@@ -39,12 +38,17 @@ class DriveActivity : ComponentActivity() {
     private var next: NextStep = NextStep.Probe
     private var seen: DriveHost.Arrival? = null
     private var afterPairPermission = false
+    private var checking = false
+    private var checkJob: Job? = null
+    private var immediateStart = false
+    private var route = RouteChoice(Radio.CHECKING)
     private var menu: AlertDialog? = null
     private val packageUri get() = Uri.parse("package:$packageName")
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (radios.missing().isEmpty()) {
             radios.start()
-            sessions.onSettingsChanged()
+            if (!RadioPolicy.moduleFailure(sessions.state.value.toLinkState().problem)) sessions.onSettingsChanged()
+            if (foreground && sessions.state.value is SessionState.Idle) scan()
         }
         if (afterPairPermission) {
             afterPairPermission = false
@@ -63,14 +67,6 @@ class DriveActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { sessions.state.collect { refresh() } }
                 launch { radios.changes.collect { refresh() } }
-                launch {
-                    // A sleeping stereo can expose the module several seconds after ACC.
-                    repeat(6) {
-                        delay(3_200)
-                        if (ExternalBluetoothProbe.settled()) return@launch
-                        ExternalBluetoothProbe.start(applicationContext)
-                    }
-                }
             }
         }
     }
@@ -81,14 +77,18 @@ class DriveActivity : ComponentActivity() {
         getSystemService(NotificationManager::class.java)?.cancel(DriveHost.NOTIFICATION)
         radios.start()
         sessions.onPrivacyMayHaveChanged()
-        if (radios.missing().isEmpty() && sessions.state.value is SessionState.Blocked)
-            sessions.onSettingsChanged()
+        val link = sessions.state.value.toLinkState()
+        if (radios.missing().isEmpty() && sessions.state.value is SessionState.Blocked &&
+            !RadioPolicy.moduleFailure(link.problem)) sessions.onSettingsChanged()
         foreground = true
-        refresh()
+        if (sessions.state.value is SessionState.Idle && radios.missing().isEmpty()) scan()
+        else refresh()
     }
 
     override fun onPause() {
         foreground = false
+        checkJob?.cancel()
+        checking = false
         DriveHost.visible = false
         super.onPause()
     }
@@ -111,24 +111,64 @@ class DriveActivity : ComponentActivity() {
         }
     }
 
+    /** One foreground check at a time. Never retry a failed module request with a stale plan. */
+    private fun scan(manual: Boolean = false, recovering: Boolean = false) {
+        if (checking || !foreground || sessions.state.value.isActive) return
+        if (radios.missing().isNotEmpty()) return refresh()
+        val before = sessions.state.value
+        val attempted = app.routes.attempted
+        checking = true
+        screen.show(Status.panel(NextStep.Probe, LinkState.Idle, null, false, false))
+        checkJob = lifecycleScope.launch {
+            try {
+                radios.check { foreground && sessions.state.value === before }
+                if (!foreground || sessions.state.value !== before) return@launch
+                val phones = radios.candidates()
+                val now = radios.choice(app.lastPhone, phones, moduleFailed = recovering)
+                if (recovering) {
+                    app.routes.checked()
+                    if (!RadioPolicy.canHandOver(attempted, now) &&
+                        now.radio !in setOf(Radio.RESTRICTED, Radio.UNVERIFIED, Radio.UNREACHABLE)) return@launch
+                    app.routes.preferAndroid = now.radio == Radio.ANDROID
+                }
+                if (manual) app.routes.reset()
+                if (manual || recovering) {
+                    if (before.toLinkState().stage == LinkStage.FAILED) sessions.dismissFailure()
+                    app.gate.newDrive()
+                    immediateStart = true
+                }
+            } finally {
+                checking = false
+                if (foreground) refresh()
+            }
+        }
+    }
+
     private fun refresh() {
         if (!foreground) return
         val now = SystemClock.elapsedRealtime()
         val arrival = DriveHost.arrival.value
         val allowed = radios.missing().isEmpty()
         val link = sessions.state.value.toLinkState()
-        val radio = if (allowed) radios.radio(app.lastPhone) else Radio.CHECKING
-        val phones = if (radio == Radio.ANDROID) radios.candidates() else emptyList()
+        if (checking && !link.isActive) return
+        if (allowed && link.stage == LinkStage.FAILED && app.routes.shouldCheck(link.problem) &&
+            menu?.isShowing != true) return scan(recovering = true)
+        // Reading the list only after classifying the module hid exactly the bonds we need.
+        val phones = if (allowed && !link.isActive) radios.candidates() else emptyList()
+        if (allowed && !link.isActive) route = radios.choice(app.lastPhone, phones, app.routes.preferAndroid)
+        val radio = if (allowed) route.radio else Radio.CHECKING
         if (arrival != null && seen != arrival && allowed && now - arrival.whenMs < 20_000 &&
             (arrival.boot || phones.any { it.id.equals(arrival.address, true) })) {
             seen = arrival
             if (arrival.boot) {
+                if (!link.isActive) app.routes.reset()
                 app.gate.newDrive()
                 sessions.onCarStarted()
             } else if (prefs.autoConnectBluetooth && !prefs.autoConnectPaused && menu?.isShowing != true) {
                 val live = phones.singleOrNull { it.present && it.kind == PhoneKind.ANDROID }
                 if (live != null && live.id.equals(arrival.address, true) &&
                     app.gate.acceptReturn(link, live.id, now)) {
+                    radios.apply(route)
                     sessions.onBluetoothPhone(live.id, PhoneKind.ANDROID, live.label)
                     return
                 }
@@ -140,9 +180,14 @@ class DriveActivity : ComponentActivity() {
             radios.missing().any { !shouldShowRequestPermissionRationale(it) }
         screen.show(Status.panel(next, link, radios.carName, denied, radios.pairingNow))
         if (menu?.isShowing == true || sessions.state.value !is SessionState.Idle) return
-        if (app.gate.take(next, now)) {
-            val phone = (next as NextStep.Ready).mobile
-            if (phone == null) sessions.connect(null, PhoneKind.ANDROID, null)
+        val ready = next as? NextStep.Ready
+        val fresh = immediateStart
+        immediateStart = false
+        if (ready != null && ready.automatic && (app.gate.take(ready, now) || fresh)) {
+            val phone = ready.mobile
+            radios.apply(route)
+            app.routes.started(route)
+            if (phone == null || fresh) sessions.connect(phone?.id, PhoneKind.ANDROID, phone?.label)
             else sessions.onHomeShown(phone.id, PhoneKind.ANDROID, phone.label)
         }
     }
@@ -185,23 +230,22 @@ class DriveActivity : ComponentActivity() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             Action.STOP -> { DriveHost.arrival.value = null; sessions.disconnect(); refresh() }
             Action.RETRY -> if (sessions.state.value.toLinkState().stage == LinkStage.FAILED) sessions.retry()
-            Action.CHECK -> {
-                ExternalBluetoothProbe.start(applicationContext)
-                radios.start()
-                if (sessions.state.value.toLinkState().stage == LinkStage.FAILED) sessions.retry()
-                else if (radios.radio(app.lastPhone) in listOf(Radio.UNREACHABLE, Radio.MISSING)) {
-                    toast("Bluetooth yeniden kontrol ediliyor")
-                }
-                refresh()
-            }
+            Action.CHECK -> scan(manual = true)
         }
     }
 
     private fun connect(phone: Mobile?) {
         if (sessions.state.value.isActive) return
         if (radios.missing().isNotEmpty()) return requestAccess()
-        if (phone == null && radios.radio(app.lastPhone) != Radio.STEREO) return refresh()
-        if (phone != null && radios.candidates().none { it.id.equals(phone.id, true) }) return refresh()
+        if (checking) return
+        val phones = radios.candidates()
+        val choice = radios.choice(app.lastPhone, phones, app.routes.preferAndroid)
+        if (phone == null && choice.radio != Radio.STEREO) return refresh()
+        if (phone != null && phones.none { it.id.equals(phone.id, true) }) return refresh()
+        route = if (phone != null && choice.radio != Radio.ANDROID)
+            RouteChoice(Radio.ANDROID, androidOverride = true) else choice
+        radios.apply(route)
+        app.routes.started(route)
         sessions.connect(phone?.id, PhoneKind.ANDROID, phone?.label)
     }
 
@@ -230,8 +274,18 @@ class DriveActivity : ComponentActivity() {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         fun option(label: String, block: () -> Unit) { items.add(label to block) }
         if (sessions.state.value.isActive) option("Bağlantıyı kes") { act(Action.STOP) }
-        else if (radios.missing().isEmpty() && radios.radio(app.lastPhone) == Radio.ANDROID)
+        else if (radios.missing().isEmpty() && route.radio == Radio.ANDROID)
             option("Telefon değiştir") { choose() }
+        if (!sessions.state.value.isActive && radios.missing().isEmpty())
+            option("Bluetooth’u yeniden kontrol et") { scan(manual = true) }
+        option("Bağlantı bilgisi") {
+            val state = sessions.state.value.toLinkState()
+            detail("Bağlantı bilgisi", listOf("Android " + Build.VERSION.RELEASE,
+                radios.detail, "Oturum  ·  " + state.stage.name,
+                "Aşama  ·  " + state.step, "Durum  ·  " + (state.problem?.name ?: "—"),
+                "Son başarılı telefon  ·  " + (if (app.lastPhone == null) "Yok" else "Kayıtlı")
+            ).joinToString("\n"))
+        }
         option("Otomatik bağlantı  ·  " + value(prefs.autoConnectBluetooth)) {
             prefs.autoConnectBluetooth = !prefs.autoConnectBluetooth
             if (prefs.autoConnectBluetooth) { prefs.autoConnectPaused = false; app.gate.newDrive() }
@@ -247,15 +301,7 @@ class DriveActivity : ComponentActivity() {
         option("Müziği sürdür  ·  " + value(settings.resumeMusic)) {
             unified.save(settings.copy(resumeMusic = !settings.resumeMusic))
         }
-        option("Bağlantı bilgisi") {
-            val state = sessions.state.value.toLinkState()
-            detail("Bağlantı bilgisi", listOf("Android " + Build.VERSION.RELEASE,
-                "Bluetooth  ·  " + radios.detail, "Oturum  ·  " + state.stage.name,
-                "Aşama  ·  " + state.step, "Durum  ·  " + (state.problem?.name ?: "—"),
-                "Son başarılı telefon  ·  " + (if (app.lastPhone == null) "Yok" else "Kayıtlı")
-            ).joinToString("\n"))
-        }
-        option("Nexus Drive Next  ·  6.0.0 α1") {
+        option("Nexus Drive Next  ·  6.0.0 α2") {
             val url = "https://github.com/bilalgunes4772-max/Nexus-drive/tree/next/modular/next"
             listDialog("Açık kaynak", listOf(
                 "Nexus Drive Next ve kaynak kodu" to { open(Intent(Intent.ACTION_VIEW, Uri.parse(url))) },

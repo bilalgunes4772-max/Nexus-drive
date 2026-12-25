@@ -1,0 +1,20 @@
+--- a/carlink-core/src/main/java/com/carlink/core/detect/ExternalBluetoothProbe.kt
++++ b/carlink-core/src/main/java/com/carlink/core/detect/ExternalBluetoothProbe.kt
+@@ -349,9 +349,15 @@
+      * Runs the full probe on its own thread and writes its block to carlink.log: once per process,
+      * and again (at most every [RECHECK_MILLIS]) while the last report is not [settled]. Cheap to call again.
+      */
+-    fun start(context: Context): FutureTask<StereoBluetoothReport> = synchronized(this) {
++    fun start(context: Context): FutureTask<StereoBluetoothReport> = schedule(context, false)
++
++    /** Nexus Drive, 2026-12-25: re-read both transports after a permission change or
++     * an explicit retry. Reuse work in progress, never a completed or failed future. */
++    fun refresh(context: Context): FutureTask<StereoBluetoothReport> = schedule(context, true)
++
++    private fun schedule(context: Context, fresh: Boolean): FutureTask<StereoBluetoothReport> = synchronized(this) {
+         val now = SystemClock.uptimeMillis()
+-        task?.takeUnless { it.isDone && !settled() && now - lastAt >= RECHECK_MILLIS } ?: FutureTask {
++        task?.takeUnless { it.isDone && (fresh || (!settled() && now - lastAt >= RECHECK_MILLIS)) } ?: FutureTask {
+             val report = probe(deviceSources(context.applicationContext), complete = true, clock = SystemClock::elapsedRealtime)
+             synchronized(this) { cached = report; lastAt = SystemClock.uptimeMillis() }
+             EventLog.add("CarLink", report.format())

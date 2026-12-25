@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 
 class NexusApp : App() {
     val gate = LaunchGate()
+    val routes = RouteAttempts()
     private val engine by lazy { CarLinkCore.isAndroidAutoProcess(this) }
     private val memory by lazy { getSharedPreferences("drive", Context.MODE_PRIVATE) }
     val lastPhone get() = memory.getString("lastPicture", null)
@@ -40,6 +41,8 @@ class NexusApp : App() {
         if (!engine) {
             val prefs = CarLinkPreferences(this)
             prefs.autoConnectUsb = false
+            prefs.useAndroidBluetooth = false
+            prefs.useStereoBluetooth = false
             prefs.actAsZLink = false
             prefs.pauseZLink = false
             prefs.rootMode = false
@@ -58,6 +61,7 @@ class NexusApp : App() {
                 Connection.get(this@NexusApp).state.collect { session ->
                     val state = session.toLinkState()
                     gate.observe(state.stage, SystemClock.elapsedRealtime())
+                    if (state.stage == com.carlink.core.core.LinkStage.CONNECTED) routes.reset()
                     DrivePolicy.successfulPhone(state)?.let {
                         if (it != lastPhone) memory.edit().putString("lastPicture", it).apply()
                     }

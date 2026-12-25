@@ -8,8 +8,8 @@ android {
         applicationId = providers.gradleProperty("carlink.applicationId").get()
         minSdk = 25
         targetSdk = 37
-        versionCode = 60001
-        versionName = "6.0.0-alpha1"
+        versionCode = 60002
+        versionName = "6.0.0-alpha2"
         missingDimensionStrategy("distribution", "github")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

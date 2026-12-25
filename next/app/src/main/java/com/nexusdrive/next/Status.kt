@@ -22,7 +22,9 @@ object Status {
         NextStep.Probe -> Panel("Hazırlanıyor", "Aracın Bluetooth bağlantısı kontrol ediliyor.")
         NextStep.EnableBluetooth -> Panel("Bluetooth kapalı", "Bu ekranda Bluetooth’u aç. Eşleşen telefonlar burada görünecek.", Action.BT)
         NextStep.NoRadio -> Panel("Bluetooth bulunamadı", "Teybin Bluetooth’u Android’e görünmüyor. Cihaz açıldıktan sonra yeniden kontrol et.", Action.CHECK)
-        NextStep.NoModule -> Panel("Araç modülü yanıt vermiyor", "Teybin Bluetooth menüsünde telefonu bağla. Modül erişimi kapalıysa bu cihaz desteklenmeyebilir.", Action.CHECK)
+        NextStep.NoModule -> Panel("Kontrol tamamlanamadı", "Teybin Bluetooth bilgileri okunamadı.", Action.CHECK)
+        NextStep.Restricted -> Panel("Bluetooth erişimi kısıtlı", "Teyp uygulamanın modüle erişimini engelledi. Android de eşli bir telefon göstermiyor.", Action.CHECK)
+        NextStep.Unverified -> Panel("Bluetooth servisi tanınmadı", "Teybin bağlantı servisi doğrulanamadı. Telefon bilgileri paylaşılmadı.", Action.CHECK)
         NextStep.Pair -> if (pairing) Panel("Eşleştiriliyor", "İki ekrandaki eşleştirme kodunu kontrol et.")
             else Panel("Telefonunu eşleştir", if (name.isNullOrBlank())
                 "Telefonda Bluetooth’u aç. İlk bağlantı için bu ekranı görünür yap."
@@ -59,7 +61,7 @@ object Status {
         LinkProblem.PHONE_REFUSED_WIFI, LinkProblem.PHONE_DID_NOT_JOIN, LinkProblem.PHONE_NEVER_REACHED_CAR ->
             Panel("Telefon ağa katılmadı", "Telefonda Wi-Fi’yi aç ve Android Auto isteğini kontrol et.", Action.RETRY)
         LinkProblem.BLUETOOTH_UNUSABLE, LinkProblem.EXTERNAL_BLUETOOTH, LinkProblem.EXTERNAL_MODULE ->
-            Panel("Modüle ulaşılamadı", "Teybin Bluetooth menüsünde telefonu kontrol et. Başka bir yansıtma uygulaması açıksa kapat.", Action.CHECK)
+            Panel("Araç bağlantısı kurulamadı", "Bluetooth servisi bağlantı kuramadı. Ayrıntılar Ayarlar’daki Bağlantı bilgisi bölümünde.", Action.CHECK)
         LinkProblem.PHONE_DID_NOT_ANSWER, LinkProblem.BLUETOOTH ->
             Panel("Telefon yanıt vermedi", "Telefonun araçla eşleştiğini ve Android Auto’nun açık olduğunu kontrol et.", Action.RETRY)
         LinkProblem.WRONG_PHONE_TYPE -> Panel("Telefon uyumsuz", "Android Auto destekli bir telefon seç.", Action.CHOOSE)

@@ -11,13 +11,15 @@ import com.carlink.core.core.Transport
 /** Only phones that are still bonded are passed in. The radio's own list stays on the radio. */
 data class Mobile(val id: String, val label: String, val kind: PhoneKind, val present: Boolean)
 
-enum class Radio { CHECKING, ANDROID, STEREO, UNREACHABLE, OFF, MISSING }
+enum class Radio { CHECKING, ANDROID, STEREO, UNREACHABLE, UNVERIFIED, RESTRICTED, OFF, MISSING }
 sealed interface NextStep {
     data object Access : NextStep
     data object Probe : NextStep
     data object EnableBluetooth : NextStep
     data object NoRadio : NextStep
     data object NoModule : NextStep
+    data object Restricted : NextStep
+    data object Unverified : NextStep
     data object Pair : NextStep
     data object Choose : NextStep
     data object FollowSession : NextStep
@@ -38,6 +40,8 @@ object DrivePolicy {
             Radio.OFF -> return NextStep.EnableBluetooth
             Radio.MISSING -> return NextStep.NoRadio
             Radio.UNREACHABLE -> return NextStep.NoModule
+            Radio.RESTRICTED -> return NextStep.Restricted
+            Radio.UNVERIFIED -> return NextStep.Unverified
             Radio.STEREO -> return NextStep.Ready(null, start)
             Radio.ANDROID -> Unit
         }

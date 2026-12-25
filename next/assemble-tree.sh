@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Build a standalone Gradle tree. Never edit a checkout or patch an upstream source file.
+# Only edit a separate build tree. Neither git checkout is modified.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 engine=${1:?pass CarLink git checkout}
@@ -13,6 +13,8 @@ git -C "$engine" archive "$rev" -- build.gradle.kts gradle gradlew gradlew.bat \
 git -C "$engine" show HEAD:gradle.properties | grep -v '^carlink\.\(applicationId\|debugApplicationIdSuffix\)=' > "$dest/gradle.properties"
 printf '\ncarlink.applicationId=com.nexusdrive.next\ncarlink.debugApplicationIdSuffix=.testdrive\n' >> "$dest/gradle.properties"
 cp -R "$here/app" "$here/settings.gradle.kts" "$dest/"
+# One reviewed API addition to the pinned core. Fail closed on source drift.
+patch --directory="$dest" --batch --forward --fuzz=0 -p1 < "$here/refresh-probe.patch"
 mv "$dest/README.md" "$dest/CarLink-README.md"
 if [ -f "$here/README.md" ]; then cp "$here/README.md" "$dest/"; fi
 licenses="$dest/app/src/main/assets/licenses"

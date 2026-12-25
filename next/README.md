@@ -1,6 +1,12 @@
 # Nexus Drive Next
 
-Astra H gibi sonradan takılan Android ekranlar için bağımsız kablosuz Android Auto alıcısı. Deneme sürümü 6.0.0-alpha1. Android 7.1 (API 25) ve üzeri. Uygulama kimliği `com.nexusdrive.next.testdrive`. Normal Nexus Drive kurulumu ve güncelleme kanalı ayrı kalır.
+Astra H gibi sonradan takılan Android ekranlar için bağımsız kablosuz Android Auto alıcısı. Deneme sürümü 6.0.0-alpha2. Android 7.1 (API 25) ve üzeri. Uygulama kimliği `com.nexusdrive.next.testdrive`. Normal Nexus Drive kurulumu ve güncelleme kanalı ayrı kalır.
+
+## Bu sürümde
+
+Önceki deneme sürümü iki belirsiz modül sonucunda Android telefonlarını süzmeden bağlantıyı kesebiliyordu. Eşleşmeler artık bağımsız okunur. Android tarafında uygun bir telefon varsa belirsiz işaretlerin telefonu gizlemesi önlenir. Modülün geç başlaması, sistemin erişimi reddetmesi ve servisin doğrulanamaması ayrı değerlendirilir. Bir servis tek başına cihazı tanımlamaz. Yeniden kontrol, bitmiş bir ölçümü kullanmaz. Ölçüm sayısı Ayarlar → Bağlantı bilgisi bölümündedir.
+
+Deneme paketinin imzası her derlemede değişir. Önceki deneme sürümü yüklüyse yalnızca Nexus Drive Next kaldırılır. Next’in uygulama verileri sıfırlanır. Ana Nexus Drive ve ZLink korunur.
 
 ## İlk kullanım
 
@@ -40,6 +46,6 @@ Yazılım ve emülatör kontrolleri fiziksel araç uyumluluğunu ölçmez. Araç
 
 ## Kaynak ve lisans
 
-Nexus Drive Next’in yeni uygulama kodu AGPL-3.0-only kapsamında sunulur. Bu sürüm 25 Aralık 2026 tarihinde özgün Türkçe ana ekran ve telefon seçimiyle hazırlandı. Çekirdek dosyalarına yama uygulanmaz. Önceki `receiver/` ve `app/` projeleri bu APK’ya alınmaz.
+Nexus Drive Next’in yeni uygulama kodu AGPL-3.0-only kapsamında sunulur. Bu sürüm 25 Aralık 2026 tarihinde özgün Türkçe ana ekran ve telefon seçimiyle hazırlandı. Derleme ağacına uygulanan tek kaynak değişikliği, sabitlenmiş CarLink sürümüne elle yenileme işlevi ekleyen `refresh-probe.patch` dosyasıdır. Tam kaynak arşivi uygulanmış haliyle derlenir. Önceki `receiver/` ve `app/` projeleri bu APK’ya alınmaz.
 
 CarLink ve DiAuto AGPL-3.0, DiPlay GPL-3.0 lisanslıdır. Üst projenin iki motoru modül bağımlılığı olarak gelir. Bu arayüz kablosuz Android Auto’yu hedefler. CarPlay kimlik dosyaları dahil edilmez. Özgün telif ve lisans bilgileri derlenebilir kaynak paketindeki `project/LICENSE`, `project/CarLink-README.md`, `project/vendor/diauto/` ve `project/vendor/diplay/` içinde korunur. APK içinde iki lisans metni de bulunur.
